@@ -16,7 +16,7 @@ PUBLIC_KEY = ROOT / "keys" / f"{KEY_ID}.pem"
 MAX_INDEX = 2 * 1024 * 1024
 MAX_PACKAGE = 64 * 1024 * 1024
 MAX_VALIDITY_SECONDS = 7 * 24 * 60 * 60
-SEMVER = re.compile(r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$")
+SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
