@@ -1,0 +1,15 @@
+# Local signing material must never be committed
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem.key
+*.priv
+*.private
+
+# Local build and temporary files
+*.zip.tmp
+*.sig.tmp
+.DS_Store
