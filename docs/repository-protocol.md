@@ -49,3 +49,8 @@ JSSDK APK 的 allow-list 必須包含 `raw.githubusercontent.com` 才能下載�
 - ZIP manifest 必須聲明 `capabilities`，只能使用 JSSDK Host API 白名單：`search`、`account`、`suggestions`、`recommendations`、`danmaku`、`devices`、`rankings`、`seasons`、`cover`、`metadata`、`catalogState`、`mediaAuth`。
 - 沒有明確分級或能力宣告的套件不可安裝；客戶端不得自行猜測為非限制級或自動授予全部能力。
 - WASM 只是一種封裝 Runtime 標籤；應用端尚未實作 WASM Runtime 時必須拒絕執行，不可當作 JavaScript 載入。
+
+
+## mediaAuth 權限
+
+若模組 capabilities 包含 `mediaAuth`，ZIP manifest 必須同時包含非空的 `mediaAuthPaths` 陣列，列出可套用媒體授權的絕對路徑前綴。未聲明 mediaAuth capability 時不得附帶 mediaAuthPaths。路徑必須以 / 開頭，不可包含反斜線、路徑穿越或重複項目。
