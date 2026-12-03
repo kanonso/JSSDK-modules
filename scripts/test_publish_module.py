@@ -77,6 +77,41 @@ class OfflinePublisherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires an existing signed index"):
             refresh(self.repo, self.private)
 
+    def test_existing_index_rejects_boolean_schema_version(self):
+        publish(self.repo, self.module, self.private, "stable", "0.1.0", "test")
+        index_path, sig_path = self.repo / "index.json", self.repo / "index.sig"
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        index["schemaVersion"] = True
+        raw = (json.dumps(index, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+        index_path.write_bytes(raw)
+        with tempfile.TemporaryDirectory() as directory:
+            source, signature = Path(directory) / "index.json", Path(directory) / "index.sig"
+            source.write_bytes(raw)
+            subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(self.private),
+                            "-out", str(signature), str(source)], check=True)
+            sig_path.write_bytes(signature.read_bytes())
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            refresh(self.repo, self.private)
+
+    def test_existing_index_rejects_invalid_expiry(self):
+        publish(self.repo, self.module, self.private, "stable", "0.1.0", "test")
+        index_path, sig_path = self.repo / "index.json", self.repo / "index.sig"
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        from datetime import datetime, timedelta, timezone
+        generated = datetime.now(timezone.utc) - timedelta(days=8)
+        index["generatedAt"] = generated.isoformat()
+        index["expiresAt"] = (generated + timedelta(days=8)).isoformat()
+        raw = (json.dumps(index, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+        index_path.write_bytes(raw)
+        with tempfile.TemporaryDirectory() as directory:
+            source, signature = Path(directory) / "index.json", Path(directory) / "index.sig"
+            source.write_bytes(raw)
+            subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(self.private),
+                            "-out", str(signature), str(source)], check=True)
+            sig_path.write_bytes(signature.read_bytes())
+        with self.assertRaisesRegex(ValueError, "expired or its validity exceeds seven days"):
+            refresh(self.repo, self.private)
+
     def test_private_key_material_is_rejected_from_payload(self):
         (self.module / "secret.pem").write_text(
             "-----BEGIN EC PRIVATE KEY-----\\nnot-a-real-key\\n-----END EC PRIVATE KEY-----\\n",

@@ -21,6 +21,7 @@ REPO_ID = "kanonso-jssdk-modules"
 MAX_PACKAGE = 64 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 MAX_INDEX = 2 * 1024 * 1024
+MAX_INDEX_VALIDITY = timedelta(days=7)
 CAPABILITIES = {"search", "account", "suggestions", "recommendations", "danmaku", "devices",
                 "rankings", "seasons", "cover", "metadata", "catalogState", "mediaAuth"}
 SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
@@ -44,6 +45,18 @@ def strict_object(pairs):
             fail(f"duplicate JSON key: {key}")
         result[key] = value
     return result
+
+
+def parse_timestamp(value, field: str) -> datetime:
+    if not isinstance(value, str):
+        fail(f"{field} must be a timezone-aware ISO-8601 string")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        fail(f"{field} is not valid ISO-8601")
+    if parsed.tzinfo is None:
+        fail(f"{field} must include a timezone")
+    return parsed.astimezone(timezone.utc)
 
 
 def canonical(value) -> bytes:
@@ -110,8 +123,9 @@ def verify(data: bytes, signature: bytes, public_key: Path) -> None:
 
 def read_json(path: Path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=strict_object)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=strict_object,
+                          parse_constant=lambda value: fail(f"invalid JSON constant: {value}"))
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         fail(f"invalid UTF-8 JSON in {path.name}: {exc}")
 
 
@@ -131,7 +145,7 @@ def validate_manifest(manifest: dict) -> None:
         fail("adult must be a JSON boolean")
     if not valid_semver(manifest["version"]):
         fail("invalid SemVer module version")
-    if manifest["apiVersion"] != 1 or manifest["runtime"] not in ("JAVASCRIPT", "WASM"):
+    if type(manifest["apiVersion"]) is not int or manifest["apiVersion"] != 1 or manifest["runtime"] not in ("JAVASCRIPT", "WASM"):
         fail("unsupported API version or runtime")
     if manifest["signingKeyId"] != KEY_ID:
         fail("manifest signingKeyId does not match trusted key")
@@ -235,9 +249,16 @@ def load_index(index_path: Path, sig_path: Path, public_key: Path) -> dict:
     index = read_json(index_path)
     if not isinstance(index, dict) or set(index) != INDEX_FIELDS or not isinstance(index["modules"], list):
         fail("existing signed index has invalid fields")
-    if (index["schemaVersion"] != 1 or index["repositoryId"] != REPO_ID or
-            index["signingKeyId"] != KEY_ID):
+    if (type(index["schemaVersion"]) is not int or index["schemaVersion"] != 1 or
+            index["repositoryId"] != REPO_ID or index["signingKeyId"] != KEY_ID):
         fail("existing signed index identity mismatch")
+    generated = parse_timestamp(index["generatedAt"], "generatedAt")
+    expires = parse_timestamp(index["expiresAt"], "expiresAt")
+    now = datetime.now(timezone.utc)
+    if generated > now + timedelta(minutes=5):
+        fail("existing signed index generatedAt is too far in the future")
+    if expires <= now or expires <= generated or expires - generated > MAX_INDEX_VALIDITY:
+        fail("existing signed index is expired or its validity exceeds seven days")
     seen = set()
     for item in index["modules"]:
         if not isinstance(item, dict) or set(item) != RELEASE_FIELDS:
@@ -251,26 +272,28 @@ def load_index(index_path: Path, sig_path: Path, public_key: Path) -> dict:
             fail(f"invalid name/adult/description metadata for {module_id}")
         if not valid_semver(item["version"]) or not valid_semver(item["minAppVersion"]):
             fail(f"invalid SemVer in existing release {module_id}")
-        if item["apiVersion"] != 1 or item["runtime"] not in ("JAVASCRIPT", "WASM"):
+        if type(item["apiVersion"]) is not int or item["apiVersion"] != 1 or item["runtime"] not in ("JAVASCRIPT", "WASM"):
             fail(f"unsupported API/runtime in existing release {module_id}")
         if item["signingKeyId"] != KEY_ID or item["channel"] not in ("stable", "beta"):
             fail(f"invalid signer/channel in existing release {module_id}")
         digest, size = item["packageSha256"], item["packageSize"]
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or type(size) is not int or not 1 <= size <= MAX_PACKAGE:
             fail(f"invalid hash/size in existing release {module_id}")
-        parsed = urlsplit(item["packageUrl"])
+        if not isinstance(item["packageUrl"], str):
+            fail(f"invalid package URL in existing release {module_id}")
+        try:
+            parsed = urlsplit(item["packageUrl"])
+            port = parsed.port
+        except ValueError:
+            fail(f"invalid package URL in existing release {module_id}")
         expected = f"/kanonso/JSSDK-modules/main/modules/{module_id}/{item['version']}.zip"
         if (parsed.scheme != "https" or parsed.hostname != "raw.githubusercontent.com" or
-                parsed.port not in (None, 443) or parsed.path != expected or parsed.query or
+                port not in (None, 443) or parsed.path != expected or parsed.query or
                 parsed.fragment or parsed.username or parsed.password):
             fail(f"invalid package URL in existing release {module_id}")
-        if not isinstance(item["publishedAt"], str) or not isinstance(item["changelog"], str):
+        if not isinstance(item["changelog"], str):
             fail(f"invalid publication metadata in existing release {module_id}")
-        try:
-            if datetime.fromisoformat(item["publishedAt"].replace("Z", "+00:00")).tzinfo is None:
-                raise ValueError("timezone required")
-        except ValueError:
-            fail(f"invalid publishedAt timestamp in existing release {module_id}")
+        parse_timestamp(item["publishedAt"], f"{module_id}.publishedAt")
     return index
 
 

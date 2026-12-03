@@ -29,6 +29,8 @@
 ├── schemas/
 │   └── index-v1.schema.json
 └── scripts/
+    ├── publish_module.py
+    ├── test_publish_module.py
     └── validate_repository.py
 ```
 

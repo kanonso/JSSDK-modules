@@ -24,6 +24,15 @@ def fail(message):
     raise SystemExit(f"ERROR: {message}")
 
 
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            fail(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
 def parse_time(value, field):
     if not isinstance(value, str):
         fail(f"{field} must be an ISO-8601 string")
@@ -61,11 +70,14 @@ def main():
         fail(f"trusted public key missing: {PUBLIC_KEY}")
 
     try:
-        data = json.loads(INDEX.read_bytes().decode("utf-8"))
+        data = json.loads(INDEX.read_bytes().decode("utf-8"), object_pairs_hook=reject_duplicate_keys,
+                          parse_constant=lambda value: fail(f"invalid JSON constant: {value}"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         fail(f"index.json is not valid UTF-8 JSON: {exc}")
 
-    if data.get("schemaVersion") != 1 or data.get("repositoryId") != REPOSITORY_ID:
+    if not isinstance(data, dict) or set(data) != {"schemaVersion", "repositoryId", "signingKeyId", "generatedAt", "expiresAt", "modules"}:
+        fail("index has missing or unknown top-level fields")
+    if type(data["schemaVersion"]) is not int or data.get("schemaVersion") != 1 or data.get("repositoryId") != REPOSITORY_ID:
         fail("schemaVersion or repositoryId mismatch")
     if data.get("signingKeyId") != KEY_ID:
         fail("signingKeyId mismatch")
@@ -109,7 +121,7 @@ def main():
             fail(f"invalid SemVer version: {module_id}")
         if not valid_semver(item["minAppVersion"]):
             fail(f"invalid minAppVersion: {module_id}")
-        if item["apiVersion"] != 1:
+        if type(item["apiVersion"]) is not int or item["apiVersion"] != 1:
             fail(f"unsupported API version: {module_id}")
         if item["runtime"] not in ("JAVASCRIPT", "WASM"):
             fail(f"unsupported runtime: {module_id}")
@@ -119,12 +131,18 @@ def main():
             fail(f"untrusted module signer: {module_id}")
         if not isinstance(item["packageSha256"], str) or not SHA256.fullmatch(item["packageSha256"]):
             fail(f"invalid SHA-256: {module_id}")
-        if not isinstance(item["packageSize"], int) or not 1 <= item["packageSize"] <= MAX_PACKAGE:
+        if type(item["packageSize"]) is not int or not 1 <= item["packageSize"] <= MAX_PACKAGE:
             fail(f"invalid package size: {module_id}")
-        url = urlsplit(item["packageUrl"])
+        if not isinstance(item["packageUrl"], str):
+            fail(f"package URL must be a string: {module_id}")
+        try:
+            url = urlsplit(item["packageUrl"])
+            port = url.port
+        except ValueError:
+            fail(f"invalid package URL: {module_id}")
         if url.scheme != "https" or url.hostname != "raw.githubusercontent.com":
             fail(f"package URL must use the raw.githubusercontent.com HTTPS host: {module_id}")
-        if url.username or url.password or url.port not in (None, 443) or url.query or url.fragment:
+        if url.username or url.password or port not in (None, 443) or url.query or url.fragment:
             fail(f"package URL contains disallowed components: {module_id}")
         expected_path = f"/kanonso/JSSDK-modules/main/modules/{module_id}/{item['version']}.zip"
         if url.path != expected_path:
