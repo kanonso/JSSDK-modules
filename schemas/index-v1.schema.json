@@ -17,10 +17,12 @@
     "release": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "version", "apiVersion", "runtime", "minAppVersion", "packageUrl", "packageSha256", "packageSize", "signingKeyId", "channel", "publishedAt", "changelog"],
+      "required": ["id", "name", "description", "adult", "version", "apiVersion", "runtime", "minAppVersion", "packageUrl", "packageSha256", "packageSize", "signingKeyId", "channel", "publishedAt", "changelog"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,63}$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "adult": { "type": "boolean" },
         "version": { "type": "string" },
         "apiVersion": { "const": 1 },
         "runtime": { "enum": ["JAVASCRIPT", "WASM"] },

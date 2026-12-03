@@ -74,7 +74,7 @@ def main():
     for item in modules:
         if not isinstance(item, dict):
             fail("each module release must be an object")
-        required = ("id", "name", "version", "apiVersion", "runtime", "minAppVersion",
+        required = ("id", "name", "description", "adult", "version", "apiVersion", "runtime", "minAppVersion",
                     "packageUrl", "packageSha256", "packageSize", "signingKeyId",
                     "channel", "publishedAt", "changelog")
         missing = [key for key in required if key not in item]
@@ -88,6 +88,10 @@ def main():
         seen.add(module_id)
         if not isinstance(item["name"], str) or not item["name"].strip() or len(item["name"]) > 120:
             fail(f"invalid module name: {module_id}")
+        if type(item["adult"]) is not bool:
+            fail(f"adult must be a boolean: {module_id}")
+        if not isinstance(item["description"], str) or len(item["description"]) > 2000:
+            fail(f"invalid module description: {module_id}")
         if not isinstance(item["version"], str) or not SEMVER.fullmatch(item["version"]):
             fail(f"invalid SemVer version: {module_id}")
         if not isinstance(item["minAppVersion"], str) or not SEMVER.fullmatch(item["minAppVersion"]):

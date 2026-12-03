@@ -17,7 +17,7 @@
 
 頂層欄位：`schemaVersion`（固定 1）、`repositoryId`（固定 `kanonso-jssdk-modules`）、`signingKeyId`、`generatedAt`、`expiresAt`、`modules`。
 
-Release 欄位：`id`、`name`、`version`、`apiVersion`、`runtime`、`minAppVersion`、`packageUrl`、`packageSha256`、`packageSize`、`signingKeyId`、`channel`（`stable` 或 `beta`）、`publishedAt`、`changelog`。
+Release 欄位：`id`、`name`、`description`、`adult`、`version`、`apiVersion`、`runtime`、`minAppVersion`、`packageUrl`、`packageSha256`、`packageSize`、`signingKeyId`、`channel`（`stable` 或 `beta`）、`publishedAt`、`changelog`。`adult` 必須是布林值；`description` 最長 2000 字元。
 
 目前客戶端協定限制：索引最長 2 MiB、套件最長 64 MiB、索引有效期不超過 7 日、模組 API v1、runtime 為 `JAVASCRIPT` 或 `WASM`。SemVer 用於版本比較；不允許降級。
 
@@ -35,9 +35,17 @@ JSSDK APK 的 allow-list 必須包含 `raw.githubusercontent.com` 才能下載�
 2. 依 `signingKeyId` 找到 APK 內建信任公鑰，驗證索引原始位元組簽章。
 3. 驗證 schema、時間有效期、唯一 module ID、SemVer、API/runtime、URL host、套件大小與 SHA-256。
 4. 下載 ZIP 至 App 私有暫存目錄，驗證精確大小及 SHA-256。
-5. 驗證 ZIP 內 `manifest.json`、`manifest.sig`、payload 雜湊、module ID、版本與簽署者。
+5. 驗證 ZIP 內 `manifest.json`、`manifest.sig`、payload 雜湊、module ID、名稱、描述、內容分級、版本、Runtime 能力與簽署者；manifest 的 `adult`／`description` 必須與已簽署索引一致。
 6. 健康檢查成功後原子啟用；失敗保留舊版本並清理暫存。
 
 ## 尚未發布
 
 此倉庫初始化時不放置空白或偽造的 `index.sig`。只有在離線簽署流程可用、索引與模組簽章皆可驗證後，才發布正式 `index.json` 和 `index.sig`。
+
+
+## Runtime 權限中繼資料
+
+- `adult` 與 `description` 同時出現在已簽署索引與 ZIP manifest，客戶端必須比對一致。
+- ZIP manifest 必須聲明 `capabilities`，只能使用 JSSDK Host API 白名單：`search`、`account`、`suggestions`、`recommendations`、`danmaku`、`devices`、`rankings`、`seasons`、`cover`、`metadata`、`catalogState`、`mediaAuth`。
+- 沒有明確分級或能力宣告的套件不可安裝；客戶端不得自行猜測為非限制級或自動授予全部能力。
+- WASM 只是一種封裝 Runtime 標籤；應用端尚未實作 WASM Runtime 時必須拒絕執行，不可當作 JavaScript 載入。

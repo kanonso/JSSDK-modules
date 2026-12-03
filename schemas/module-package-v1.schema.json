@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kanonso/JSSDK-modules/blob/main/schemas/module-package-v1.schema.json",
+  "title": "JSSDK Module Package Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "description", "adult", "version", "apiVersion", "runtime", "entryPoint", "allowedDomains", "capabilities", "signingKeyId", "files"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,63}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 2000 },
+    "adult": { "type": "boolean" },
+    "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$" },
+    "apiVersion": { "const": 1 },
+    "runtime": { "enum": ["JAVASCRIPT", "WASM"] },
+    "entryPoint": { "type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$" },
+    "allowedDomains": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(?:\\*\\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$" }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["search", "account", "suggestions", "recommendations", "danmaku", "devices", "rankings", "seasons", "cover", "metadata", "catalogState", "mediaAuth"] }
+    },
+    "signingKeyId": { "const": "kanonso-jssdk-modules-2026" },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._/-]+$" },
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }
+  }
+}
