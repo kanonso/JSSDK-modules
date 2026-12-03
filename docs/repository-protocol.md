@@ -54,3 +54,25 @@ JSSDK APK 的 allow-list 必須包含 `raw.githubusercontent.com` 才能下載�
 ## mediaAuth 權限
 
 若模組 capabilities 包含 `mediaAuth`，ZIP manifest 必須同時包含非空的 `mediaAuthPaths` 陣列，列出可套用媒體授權的絕對路徑前綴。未聲明 mediaAuth capability 時不得附帶 mediaAuthPaths。路徑必須以 / 開頭，不可包含反斜線、路徑穿越或重複項目。
+
+
+## 離線簽署工具
+
+使用 scripts/publish_module.py 在維護者本機建立 ZIP 與簽章索引：
+
+~~~sh
+python3 scripts/publish_module.py \
+  --module-dir /secure/staging/module-source \
+  --private-key /offline/keys/kanonso-jssdk-modules-2026-private.pem \
+  --channel stable --min-app-version 0.1.0 --changelog "Release notes"
+~~~
+
+索引有效期限為 6 日。延長現有索引期限：
+
+~~~sh
+python3 scripts/publish_module.py \
+  --private-key /offline/keys/kanonso-jssdk-modules-2026-private.pem \
+  --refresh-index
+~~~
+
+工具會檢查私鑰與倉庫公開金鑰相符、私鑰在 repository 與模組來源目錄之外、模組路徑和能力白名單安全，並拒絕被誤放入 payload 的 PEM 私鑰內容。它不執行網路上傳、Git commit 或 push。簽署後先執行 python3 scripts/validate_repository.py，再人工檢查 ZIP／索引／簽章，最後將三者用單一 Git commit 發布。沒有正式私鑰時不可建立空白或測試簽章。

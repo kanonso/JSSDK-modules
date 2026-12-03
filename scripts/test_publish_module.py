@@ -73,6 +73,17 @@ class OfflinePublisherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "both exist"):
             publish(self.repo, self.module, self.private, "stable", "0.1.0", "test")
 
+    def test_refresh_requires_existing_signed_index(self):
+        with self.assertRaisesRegex(ValueError, "requires an existing signed index"):
+            refresh(self.repo, self.private)
+
+    def test_private_key_material_is_rejected_from_payload(self):
+        (self.module / "secret.pem").write_text(
+            "-----BEGIN EC PRIVATE KEY-----\\nnot-a-real-key\\n-----END EC PRIVATE KEY-----\\n",
+            encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "private-key material"):
+            build_package(self.module, self.private)
+
     def test_duplicate_keys_and_bad_paths_are_rejected(self):
         for value in ("../escape.js", "a/../b.js", "/absolute.js", "a//b.js", "a\\b.js", "a/./b.js"):
             self.assertFalse(safe_path(value))

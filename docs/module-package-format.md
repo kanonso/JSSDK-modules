@@ -26,3 +26,8 @@ ZIP 根目錄必須包含：
 
 
 `mediaAuthPaths` 僅供 `mediaAuth` capability 使用，每一項必須以 / 開頭，且不得有路徑穿越、反斜線或重複項目。
+
+
+## 離線簽署
+
+倉庫提供 scripts/publish_module.py。它會重算 payload SHA-256、產生 canonical manifest、簽署 manifest.sig，再建立版本 ZIP。簽署私鑰必須與倉庫信任公鑰相符，存放於 repository 及 module source 目錄之外。工具會拒絕 payload 中可辨識的 PEM 私鑰資料。私鑰不得提交或上傳。

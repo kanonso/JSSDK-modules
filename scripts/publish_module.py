@@ -186,6 +186,8 @@ def build_package(module_dir: Path, private_key: Path) -> tuple[dict, bytes]:
         if not safe_path(name):
             fail(f"unsafe payload path: {name!r}")
         data = path.read_bytes()
+        if re.search(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", data[:2048]):
+            fail(f"private-key material is forbidden in module payload: {name}")
         total += len(data)
         if total > MAX_PACKAGE or len(payload) >= 4094:
             fail("module payload exceeds size or file-count limit")
@@ -244,8 +246,9 @@ def load_index(index_path: Path, sig_path: Path, public_key: Path) -> dict:
         if not isinstance(module_id, str) or not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", module_id) or module_id in seen:
             fail("existing index contains invalid or duplicate module id")
         seen.add(module_id)
-        if type(item["adult"]) is not bool or not isinstance(item["description"], str) or len(item["description"]) > 2000:
-            fail(f"invalid adult/description metadata for {module_id}")
+        if (not isinstance(item["name"], str) or not item["name"].strip() or len(item["name"]) > 120 or
+                type(item["adult"]) is not bool or not isinstance(item["description"], str) or len(item["description"]) > 2000):
+            fail(f"invalid name/adult/description metadata for {module_id}")
         if not valid_semver(item["version"]) or not valid_semver(item["minAppVersion"]):
             fail(f"invalid SemVer in existing release {module_id}")
         if item["apiVersion"] != 1 or item["runtime"] not in ("JAVASCRIPT", "WASM"):
@@ -297,7 +300,10 @@ def publish(repo: Path, module_dir: Path, private_key: Path, channel: str, min_a
         fail("offline private key does not match trusted public key")
     if channel not in ("stable", "beta") or not valid_semver(min_app):
         fail("invalid channel or minAppVersion")
-    manifest, package = build_package(module_dir.resolve(strict=True), private_key)
+    module_dir = module_dir.resolve(strict=True)
+    if module_dir == private_key or module_dir in private_key.parents:
+        fail("private key must not be stored inside the module source directory")
+    manifest, package = build_package(module_dir, private_key)
     module_id, version = manifest["id"], manifest["version"]
     package_dir = repo / "modules" / module_id
     package_dir.mkdir(parents=True, exist_ok=True)
@@ -305,6 +311,8 @@ def publish(repo: Path, module_dir: Path, private_key: Path, channel: str, min_a
     if package_path.exists():
         fail("refusing to overwrite an existing versioned ZIP")
     index_path, sig_path = repo / "index.json", repo / "index.sig"
+    if not index_path.is_file() or not sig_path.is_file():
+        fail("--refresh-index requires an existing signed index; it will not create an empty release index")
     index = load_index(index_path, sig_path, public_key)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     published = now.isoformat().replace("+00:00", "Z")
