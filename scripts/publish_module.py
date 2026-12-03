@@ -311,8 +311,6 @@ def publish(repo: Path, module_dir: Path, private_key: Path, channel: str, min_a
     if package_path.exists():
         fail("refusing to overwrite an existing versioned ZIP")
     index_path, sig_path = repo / "index.json", repo / "index.sig"
-    if not index_path.is_file() or not sig_path.is_file():
-        fail("--refresh-index requires an existing signed index; it will not create an empty release index")
     index = load_index(index_path, sig_path, public_key)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     published = now.isoformat().replace("+00:00", "Z")
@@ -350,6 +348,8 @@ def refresh(repo: Path, private_key: Path):
             ["pkey", "-pubin", "-in", str(public_key), "-outform", "DER"]):
         fail("offline private key does not match trusted public key")
     index_path, sig_path = repo / "index.json", repo / "index.sig"
+    if not index_path.is_file() or not sig_path.is_file():
+        fail("--refresh-index requires an existing signed index; it will not create an empty release index")
     index = load_index(index_path, sig_path, public_key)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     index["generatedAt"] = now.isoformat().replace("+00:00", "Z")
