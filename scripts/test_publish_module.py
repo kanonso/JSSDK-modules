@@ -82,7 +82,7 @@ class OfflinePublisherTests(unittest.TestCase):
         index_path, sig_path = self.repo / "index.json", self.repo / "index.sig"
         index = json.loads(index_path.read_text(encoding="utf-8"))
         index["schemaVersion"] = True
-        raw = (json.dumps(index, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+        raw = (json.dumps(index, sort_keys=True, separators=(",", ":")) + "\n").encode()
         index_path.write_bytes(raw)
         with tempfile.TemporaryDirectory() as directory:
             source, signature = Path(directory) / "index.json", Path(directory) / "index.sig"
@@ -101,7 +101,7 @@ class OfflinePublisherTests(unittest.TestCase):
         generated = datetime.now(timezone.utc) - timedelta(days=8)
         index["generatedAt"] = generated.isoformat()
         index["expiresAt"] = (generated + timedelta(days=8)).isoformat()
-        raw = (json.dumps(index, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+        raw = (json.dumps(index, sort_keys=True, separators=(",", ":")) + "\n").encode()
         index_path.write_bytes(raw)
         with tempfile.TemporaryDirectory() as directory:
             source, signature = Path(directory) / "index.json", Path(directory) / "index.sig"
