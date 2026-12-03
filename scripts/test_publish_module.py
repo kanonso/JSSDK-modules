@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from publish_module import KEY_ID, build_package, publish, refresh, safe_path, verify
+
+
+class OfflinePublisherTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.repo = self.root / "repo"
+        (self.repo / "keys").mkdir(parents=True)
+        (self.repo / "modules").mkdir()
+        self.private = self.root / "offline-private.pem"
+        self.public = self.repo / "keys" / f"{KEY_ID}.pem"
+        subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(self.private)], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(self.private), "-pubout", "-out", str(self.public)], check=True)
+        self.module = self.root / "module"
+        self.module.mkdir()
+        manifest = {"id":"samplemod","name":"Sample Module","description":"Test package","adult":False,
+                    "version":"1.2.3","apiVersion":1,"runtime":"JAVASCRIPT","entryPoint":"main.js",
+                    "allowedDomains":[],"capabilities":["search"],"signingKeyId":KEY_ID,"files":{}}
+        (self.module / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (self.module / "main.js").write_text("module.exports = {};\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_package_manifest_signature_and_payload_hash(self):
+        manifest, package = build_package(self.module, self.private)
+        with tempfile.TemporaryDirectory() as directory:
+            archive_path = Path(directory) / "module.zip"
+            archive_path.write_bytes(package)
+            with zipfile.ZipFile(archive_path) as archive:
+                raw = archive.read("manifest.json")
+                signature = base64.b64decode(archive.read("manifest.sig"))
+                verify(raw, signature, self.public)
+                self.assertEqual(hashlib.sha256(archive.read("main.js")).hexdigest(), manifest["files"]["main.js"])
+
+    def test_publish_and_refresh_signed_index(self):
+        package, index, sig = publish(self.repo, self.module, self.private, "stable", "0.1.0", "Initial release")
+        first = json.loads(index.read_text(encoding="utf-8"))
+        verify(index.read_bytes(), sig.read_bytes(), self.public)
+        self.assertEqual(first["modules"][0]["packageSize"], package.stat().st_size)
+        self.assertEqual(first["modules"][0]["packageSha256"], hashlib.sha256(package.read_bytes()).hexdigest())
+        index2, sig2 = refresh(self.repo, self.private)
+        second = json.loads(index2.read_text(encoding="utf-8"))
+        self.assertEqual(first["modules"], second["modules"])
+        verify(index2.read_bytes(), sig2.read_bytes(), self.public)
+
+    def test_key_mismatch_is_rejected(self):
+        other = self.root / "other.pem"
+        subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(other)], check=True)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            publish(self.repo, self.module, other, "stable", "0.1.0", "test")
+
+    def test_key_inside_repository_is_rejected(self):
+        unsafe = self.repo / "private.pem"
+        subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(unsafe)], check=True)
+        with self.assertRaisesRegex(ValueError, "outside the repository"):
+            publish(self.repo, self.module, unsafe, "stable", "0.1.0", "test")
+
+    def test_partial_index_is_rejected(self):
+        (self.repo / "index.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "both exist"):
+            publish(self.repo, self.module, self.private, "stable", "0.1.0", "test")
+
+    def test_duplicate_keys_and_bad_paths_are_rejected(self):
+        for value in ("../escape.js", "a/../b.js", "/absolute.js", "a//b.js", "a\\b.js", "a/./b.js"):
+            self.assertFalse(safe_path(value))
+        raw = (self.module / "manifest.json").read_text(encoding="utf-8").replace('"adult": false', '"adult": false, "adult": true')
+        (self.module / "manifest.json").write_text(raw, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+            build_package(self.module, self.private)
+
+    def test_media_auth_requires_paths(self):
+        manifest = json.loads((self.module / "manifest.json").read_text(encoding="utf-8"))
+        manifest["mediaAuthPaths"] = ["/media/key"]
+        (self.module / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "mediaAuth requires"):
+            build_package(self.module, self.private)
+
+
+if __name__ == "__main__":
+    unittest.main()

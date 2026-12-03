@@ -21,14 +21,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate protocol schemas and SemVer rules
+      - name: Validate protocol schemas and offline signing tool
         run: |
-          python3 -m py_compile scripts/validate_repository.py
+          python3 -m py_compile scripts/validate_repository.py scripts/publish_module.py scripts/test_publish_module.py
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
           python3 - <<'PY'
           import json
           import runpy
           from pathlib import Path
-
           json.loads(Path("schemas/index-v1.schema.json").read_text(encoding="utf-8"))
           json.loads(Path("schemas/module-package-v1.schema.json").read_text(encoding="utf-8"))
           validator = runpy.run_path("scripts/validate_repository.py")
