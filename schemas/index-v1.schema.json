@@ -4,34 +4,125 @@
   "title": "JSSDK Module Repository Index v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "repositoryId", "signingKeyId", "generatedAt", "expiresAt", "modules"],
+  "required": [
+    "schemaVersion",
+    "repositoryId",
+    "signingKeyId",
+    "generatedAt",
+    "expiresAt",
+    "modules"
+  ],
   "properties": {
-    "schemaVersion": { "const": 1 },
-    "repositoryId": { "const": "kanonso-jssdk-modules" },
-    "signingKeyId": { "const": "kanonso-jssdk-modules-2026" },
-    "generatedAt": { "type": "string", "format": "date-time" },
-    "expiresAt": { "type": "string", "format": "date-time" },
-    "modules": { "type": "array", "items": { "$ref": "#/$defs/release" } }
+    "schemaVersion": {
+      "const": 1
+    },
+    "repositoryId": {
+      "const": "kanonso-jssdk-modules"
+    },
+    "signingKeyId": {
+      "const": "kanonso-jssdk-modules-2026"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/release"
+      }
+    }
   },
   "$defs": {
     "release": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "version", "apiVersion", "runtime", "minAppVersion", "packageUrl", "packageSha256", "packageSize", "signingKeyId", "channel", "publishedAt", "changelog"],
+      "required": [
+        "id",
+        "name",
+        "description",
+        "adult",
+        "version",
+        "apiVersion",
+        "runtime",
+        "minAppVersion",
+        "packageUrl",
+        "packageSha256",
+        "packageSize",
+        "signingKeyId",
+        "channel",
+        "publishedAt",
+        "changelog"
+      ],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,63}$" },
-        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "version": { "type": "string" },
-        "apiVersion": { "const": 1 },
-        "runtime": { "enum": ["JAVASCRIPT", "WASM"] },
-        "minAppVersion": { "type": "string" },
-        "packageUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
-        "packageSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "packageSize": { "type": "integer", "minimum": 1, "maximum": 67108864 },
-        "signingKeyId": { "type": "string", "minLength": 1 },
-        "channel": { "enum": ["stable", "beta"] },
-        "publishedAt": { "type": "string", "format": "date-time" },
-        "changelog": { "type": "string" }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]{1,63}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "adult": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+        },
+        "apiVersion": {
+          "const": 1
+        },
+        "runtime": {
+          "enum": [
+            "JAVASCRIPT",
+            "WASM"
+          ]
+        },
+        "minAppVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+        },
+        "packageUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "packageSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "packageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "signingKeyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "channel": {
+          "enum": [
+            "stable",
+            "beta"
+          ]
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "changelog": {
+          "type": "string"
+        }
       }
     }
   }

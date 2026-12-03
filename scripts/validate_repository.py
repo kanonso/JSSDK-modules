@@ -16,12 +16,21 @@ PUBLIC_KEY = ROOT / "keys" / f"{KEY_ID}.pem"
 MAX_INDEX = 2 * 1024 * 1024
 MAX_PACKAGE = 64 * 1024 * 1024
 MAX_VALIDITY_SECONDS = 7 * 24 * 60 * 60
-SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def fail(message):
     raise SystemExit(f"ERROR: {message}")
+
+
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            fail(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
 
 
 def parse_time(value, field):
@@ -36,6 +45,19 @@ def parse_time(value, field):
     return parsed.astimezone(timezone.utc)
 
 
+def valid_semver(value):
+    if not isinstance(value, str):
+        return False
+    match = SEMVER.fullmatch(value)
+    if not match:
+        return False
+    prerelease = match.group(4) or ""
+    for identifier in prerelease.split(".") if prerelease else ():
+        if identifier.isdigit() and len(identifier) > 1 and identifier.startswith("0"):
+            return False
+    return True
+
+
 def main():
     if not INDEX.exists():
         print("Bootstrap only: index.json is not published yet; no unsigned index will be accepted.")
@@ -48,11 +70,14 @@ def main():
         fail(f"trusted public key missing: {PUBLIC_KEY}")
 
     try:
-        data = json.loads(INDEX.read_bytes().decode("utf-8"))
+        data = json.loads(INDEX.read_bytes().decode("utf-8"), object_pairs_hook=reject_duplicate_keys,
+                          parse_constant=lambda value: fail(f"invalid JSON constant: {value}"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         fail(f"index.json is not valid UTF-8 JSON: {exc}")
 
-    if data.get("schemaVersion") != 1 or data.get("repositoryId") != REPOSITORY_ID:
+    if not isinstance(data, dict) or set(data) != {"schemaVersion", "repositoryId", "signingKeyId", "generatedAt", "expiresAt", "modules"}:
+        fail("index has missing or unknown top-level fields")
+    if type(data["schemaVersion"]) is not int or data.get("schemaVersion") != 1 or data.get("repositoryId") != REPOSITORY_ID:
         fail("schemaVersion or repositoryId mismatch")
     if data.get("signingKeyId") != KEY_ID:
         fail("signingKeyId mismatch")
@@ -74,7 +99,7 @@ def main():
     for item in modules:
         if not isinstance(item, dict):
             fail("each module release must be an object")
-        required = ("id", "name", "version", "apiVersion", "runtime", "minAppVersion",
+        required = ("id", "name", "description", "adult", "version", "apiVersion", "runtime", "minAppVersion",
                     "packageUrl", "packageSha256", "packageSize", "signingKeyId",
                     "channel", "publishedAt", "changelog")
         missing = [key for key in required if key not in item]
@@ -88,11 +113,15 @@ def main():
         seen.add(module_id)
         if not isinstance(item["name"], str) or not item["name"].strip() or len(item["name"]) > 120:
             fail(f"invalid module name: {module_id}")
-        if not isinstance(item["version"], str) or not SEMVER.fullmatch(item["version"]):
+        if type(item["adult"]) is not bool:
+            fail(f"adult must be a boolean: {module_id}")
+        if not isinstance(item["description"], str) or len(item["description"]) > 2000:
+            fail(f"invalid module description: {module_id}")
+        if not valid_semver(item["version"]):
             fail(f"invalid SemVer version: {module_id}")
-        if not isinstance(item["minAppVersion"], str) or not SEMVER.fullmatch(item["minAppVersion"]):
+        if not valid_semver(item["minAppVersion"]):
             fail(f"invalid minAppVersion: {module_id}")
-        if item["apiVersion"] != 1:
+        if type(item["apiVersion"]) is not int or item["apiVersion"] != 1:
             fail(f"unsupported API version: {module_id}")
         if item["runtime"] not in ("JAVASCRIPT", "WASM"):
             fail(f"unsupported runtime: {module_id}")
@@ -102,13 +131,22 @@ def main():
             fail(f"untrusted module signer: {module_id}")
         if not isinstance(item["packageSha256"], str) or not SHA256.fullmatch(item["packageSha256"]):
             fail(f"invalid SHA-256: {module_id}")
-        if not isinstance(item["packageSize"], int) or not 1 <= item["packageSize"] <= MAX_PACKAGE:
+        if type(item["packageSize"]) is not int or not 1 <= item["packageSize"] <= MAX_PACKAGE:
             fail(f"invalid package size: {module_id}")
-        url = urlsplit(item["packageUrl"])
+        if not isinstance(item["packageUrl"], str):
+            fail(f"package URL must be a string: {module_id}")
+        try:
+            url = urlsplit(item["packageUrl"])
+            port = url.port
+        except ValueError:
+            fail(f"invalid package URL: {module_id}")
         if url.scheme != "https" or url.hostname != "raw.githubusercontent.com":
             fail(f"package URL must use the raw.githubusercontent.com HTTPS host: {module_id}")
-        if url.username or url.password or url.port not in (None, 443) or url.query or url.fragment:
+        if url.username or url.password or port not in (None, 443) or url.query or url.fragment:
             fail(f"package URL contains disallowed components: {module_id}")
+        expected_path = f"/kanonso/JSSDK-modules/main/modules/{module_id}/{item['version']}.zip"
+        if url.path != expected_path:
+            fail(f"package URL path does not match module id/version: {module_id}")
         parse_time(item["publishedAt"], f"{module_id}.publishedAt")
         if not isinstance(item["changelog"], str):
             fail(f"changelog must be a string: {module_id}")
