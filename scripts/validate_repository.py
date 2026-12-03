@@ -16,7 +16,7 @@ PUBLIC_KEY = ROOT / "keys" / f"{KEY_ID}.pem"
 MAX_INDEX = 2 * 1024 * 1024
 MAX_PACKAGE = 64 * 1024 * 1024
 MAX_VALIDITY_SECONDS = 7 * 24 * 60 * 60
-SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -34,6 +34,19 @@ def parse_time(value, field):
     if parsed.tzinfo is None:
         fail(f"{field} must include a timezone")
     return parsed.astimezone(timezone.utc)
+
+
+def valid_semver(value):
+    if not isinstance(value, str):
+        return False
+    match = SEMVER.fullmatch(value)
+    if not match:
+        return False
+    prerelease = match.group(4) or ""
+    for identifier in prerelease.split(".") if prerelease else ():
+        if identifier.isdigit() and len(identifier) > 1 and identifier.startswith("0"):
+            return False
+    return True
 
 
 def main():
@@ -92,9 +105,9 @@ def main():
             fail(f"adult must be a boolean: {module_id}")
         if not isinstance(item["description"], str) or len(item["description"]) > 2000:
             fail(f"invalid module description: {module_id}")
-        if not isinstance(item["version"], str) or not SEMVER.fullmatch(item["version"]):
+        if not valid_semver(item["version"]):
             fail(f"invalid SemVer version: {module_id}")
-        if not isinstance(item["minAppVersion"], str) or not SEMVER.fullmatch(item["minAppVersion"]):
+        if not valid_semver(item["minAppVersion"]):
             fail(f"invalid minAppVersion: {module_id}")
         if item["apiVersion"] != 1:
             fail(f"unsupported API version: {module_id}")
@@ -113,6 +126,9 @@ def main():
             fail(f"package URL must use the raw.githubusercontent.com HTTPS host: {module_id}")
         if url.username or url.password or url.port not in (None, 443) or url.query or url.fragment:
             fail(f"package URL contains disallowed components: {module_id}")
+        expected_path = f"/kanonso/JSSDK-modules/main/modules/{module_id}/{item['version']}.zip"
+        if url.path != expected_path:
+            fail(f"package URL path does not match module id/version: {module_id}")
         parse_time(item["publishedAt"], f"{module_id}.publishedAt")
         if not isinstance(item["changelog"], str):
             fail(f"changelog must be a string: {module_id}")
