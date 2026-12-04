@@ -53,7 +53,6 @@ def main():
         print(f"Updated {relative} ({len(data)} bytes)")
     lock["commit"] = sha
     lock["commitDate"] = commit_date(sha)
-    lock["syncedAt"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     LOCK.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Synced {OWNER_REPO}@{sha}")
 
