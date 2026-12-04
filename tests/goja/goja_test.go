@@ -415,32 +415,38 @@ func TestAppSearchSignerInGoja(t *testing.T) {
 }
 
 
+func jsUint8(rt *goja.Runtime, data []byte) goja.Value {
+	value, err := rt.New(rt.Get("Uint8Array"), rt.ToValue(rt.NewArrayBuffer(data)))
+	if err != nil { panic(err) }
+	return value
+}
+
 func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 	host := rt.NewObject()
 	_ = host.Set("source", "hongguo-app-dynamic")
 	_ = host.Set("dramaId", func(id string) string { return "hongguo-app-dynamic:" + id })
-	_ = host.Set("utf8Encode", func(value string) goja.Value { return jsBytes(rt, []byte(value)) })
+	_ = host.Set("utf8Encode", func(value string) goja.Value { return jsUint8(rt, []byte(value)) })
 	_ = host.Set("utf8Decode", func(value goja.Value) string { return string(bytesFromJS(rt, value)) })
 	_ = host.Set("hexEncode", func(value goja.Value) string { return hex.EncodeToString(bytesFromJS(rt, value)) })
 	_ = host.Set("hexDecode", func(value string) (goja.Value, error) {
-		decoded, err := hex.DecodeString(value); if err != nil { return nil, err }; return jsBytes(rt, decoded), nil
+		decoded, err := hex.DecodeString(value); if err != nil { return nil, err }; return jsUint8(rt, decoded), nil
 	})
 	_ = host.Set("base64Encode", func(value goja.Value) string { return base64.StdEncoding.EncodeToString(bytesFromJS(rt, value)) })
 	_ = host.Set("base64Decode", func(value string) (goja.Value, error) {
 		decoded, err := base64.StdEncoding.DecodeString(value); if err != nil { return nil, err }; return jsBytes(rt, decoded), nil
 	})
-	_ = host.Set("md5", func(value goja.Value) goja.Value { sum := md5.Sum(bytesFromJS(rt, value)); return jsBytes(rt, sum[:]) })
+	_ = host.Set("md5", func(value goja.Value) goja.Value { sum := md5.Sum(bytesFromJS(rt, value)); return jsUint8(rt, sum[:]) })
 	_ = host.Set("sha512", func(value goja.Value) goja.Value { sum := sha512.Sum512(bytesFromJS(rt, value)); return jsBytes(rt, sum[:]) })
 	_ = host.Set("randomBytes", func(size int) (goja.Value, error) {
 		if size < 0 || size > 1024 { return nil, errors.New("random size out of range") }
-		return jsBytes(rt, bytes.Repeat([]byte{0x23}, size)), nil
+		return jsUint8(rt, bytes.Repeat([]byte{0x23}, size)), nil
 	})
 	_ = host.Set("gzip", func(value goja.Value) (goja.Value, error) {
 		var buffer bytes.Buffer
 		writer := gzip.NewWriter(&buffer)
 		if _, err := writer.Write(bytesFromJS(rt, value)); err != nil { return nil, err }
 		if err := writer.Close(); err != nil { return nil, err }
-		return jsBytes(rt, buffer.Bytes()), nil
+		return jsUint8(rt, buffer.Bytes()), nil
 	})
 	_ = host.Set("aesCbcEncrypt", func(keyValue, ivValue, plainValue goja.Value) (goja.Value, error) {
 		key, iv, plain := bytesFromJS(rt, keyValue), bytesFromJS(rt, ivValue), bytesFromJS(rt, plainValue)
@@ -448,7 +454,7 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 		if len(iv) != aes.BlockSize || len(plain)%aes.BlockSize != 0 { return nil, errors.New("invalid CBC vector or size") }
 		encrypted := append([]byte(nil), plain...)
 		cipher.NewCBCEncrypter(block, iv).CryptBlocks(encrypted, encrypted)
-		return jsBytes(rt, encrypted), nil
+		return jsUint8(rt, encrypted), nil
 	})
 	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
 		*requests++
