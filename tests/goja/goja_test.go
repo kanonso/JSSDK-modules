@@ -459,10 +459,9 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 		cipher.NewCBCEncrypter(block, iv).CryptBlocks(encrypted, encrypted)
 		return jsUint8(rt, encrypted), nil
 	})
-	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
+	_ = host.Set("fetch", func(requestValue goja.Value) *goja.Object {
 		*requests++
-		requestValue := call.Argument(0)
-		if goja.IsUndefined(requestValue) || goja.IsNull(requestValue) { panic(rt.NewGoError(errors.New("test Host fetch received null request"))) }
+		if requestValue == nil || goja.IsUndefined(requestValue) || goja.IsNull(requestValue) { panic(rt.NewGoError(errors.New("test Host fetch received null request"))) }
 		req := requestValue.ToObject(rt)
 		address := req.Get("url").String()
 		response := rt.NewObject()
