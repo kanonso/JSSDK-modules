@@ -4,7 +4,7 @@
 "use strict";
 
 class HGBytes extends Uint8Array {
-  static isBuffer(value) { return value instanceof HGBytes; }
+  static isBuffer(value) { return value instanceof Uint8Array && typeof value.byteLength === 'number'; }
   static alloc(size, fill = 0) {
     if (!Number.isSafeInteger(size) || size < 0 || size > 8 * 1024 * 1024) throw new RangeError("byte buffer size invalid");
     const result = new HGBytes(size);
