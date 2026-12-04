@@ -47,6 +47,14 @@ def main():
             if banned in source:
                 fail(f"{entry}: Goja module must not depend on Node/Electron API {banned}")
         print(f"Validated Goja source module: {module_dir.name}")
+    bundle_check = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "build_hongguo_app_bundle.py"), "--check"],
+        text=True, capture_output=True
+    )
+    if bundle_check.returncode:
+        fail("Goja App bundle is stale: " + (bundle_check.stderr.strip() or bundle_check.stdout.strip()))
+    print(bundle_check.stdout.strip())
+
     policy_helper = ROOT / "modules" / "hongguo-app-dynamic" / "source-pack.js"
     result = subprocess.run(["node", "--check", str(policy_helper)], text=True, capture_output=True)
     if result.returncode:

@@ -5,6 +5,7 @@ Run from repository root:
     python3 scripts/build_hongguo_app_bundle.py
 """
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "modules/hongguo-app-dynamic/main.js"
@@ -35,11 +36,21 @@ def replace_factory(bundle: str, name: str, source: str) -> str:
     replacement = marker + "\n" + source.rstrip() + "\n\n};"
     return bundle[:start] + replacement + bundle[end + 4:]
 
-def main() -> None:
+def build() -> str:
     bundle = BUNDLE.read_text(encoding="utf-8")
     for name, path in FACTORIES.items():
         bundle = replace_factory(bundle, name, path.read_text(encoding="utf-8"))
-    BUNDLE.write_text(bundle, encoding="utf-8")
+    return bundle
+
+def main() -> None:
+    generated = build()
+    if "--check" in sys.argv:
+        current = BUNDLE.read_text(encoding="utf-8")
+        if generated != current:
+            raise SystemExit("ERROR: main.js is stale; run scripts/build_hongguo_app_bundle.py")
+        print(f"Verified {BUNDLE.relative_to(ROOT)} matches {len(FACTORIES)} helper sources")
+        return
+    BUNDLE.write_text(generated, encoding="utf-8")
     print(f"Updated {BUNDLE.relative_to(ROOT)} from {len(FACTORIES)} source modules")
 
 if __name__ == "__main__":
