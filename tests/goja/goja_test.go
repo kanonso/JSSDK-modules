@@ -433,10 +433,10 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 	})
 	_ = host.Set("base64Encode", func(value goja.Value) string { return base64.StdEncoding.EncodeToString(bytesFromJS(rt, value)) })
 	_ = host.Set("base64Decode", func(value string) (goja.Value, error) {
-		decoded, err := base64.StdEncoding.DecodeString(value); if err != nil { return nil, err }; return jsBytes(rt, decoded), nil
+		decoded, err := base64.StdEncoding.DecodeString(value); if err != nil { return nil, err }; return jsUint8(rt, decoded), nil
 	})
 	_ = host.Set("md5", func(value goja.Value) goja.Value { sum := md5.Sum(bytesFromJS(rt, value)); return jsUint8(rt, sum[:]) })
-	_ = host.Set("sha512", func(value goja.Value) goja.Value { sum := sha512.Sum512(bytesFromJS(rt, value)); return jsBytes(rt, sum[:]) })
+	_ = host.Set("sha512", func(value goja.Value) goja.Value { sum := sha512.Sum512(bytesFromJS(rt, value)); return jsUint8(rt, sum[:]) })
 	_ = host.Set("randomBytes", func(size int) (goja.Value, error) {
 		if size < 0 || size > 1024 { return nil, errors.New("random size out of range") }
 		return jsUint8(rt, bytes.Repeat([]byte{0x23}, size)), nil
