@@ -390,9 +390,14 @@ function rc4Gorgon(data, key) {
     let i = 0; j = 0;
     return HGBytes.from(data.map((value) => { i += 1; const x = s[i]; j += x; const y = s[j & 255]; s[i] = y; return value ^ s[(y + y) & 255]; }));
 }
-function xGorgon(query, body, timestamp, random) {
+function gorgonInput(query, body, timestamp) {
     const sdk = HGBytes.alloc(4); sdk.writeUInt32LE(67503104);
-    const input = HGBytes.concat([crypto.createHash('md5').update(query).digest().subarray(0, 4), body ? crypto.createHash('md5').update(body).digest().subarray(0, 4) : HGBytes.alloc(4), HGBytes.alloc(4), sdk, be32(timestamp)]);
+    return HGBytes.concat([crypto.createHash('md5').update(query).digest().subarray(0, 4),
+      body ? crypto.createHash('md5').update(body).digest().subarray(0, 4) : HGBytes.alloc(4),
+      HGBytes.alloc(4), sdk, be32(timestamp)]);
+}
+function xGorgon(query, body, timestamp, random) {
+    const input = gorgonInput(query, body, timestamp);
     const key = [0x4a, 0x40, 0x16, (random >> 8) & 255, 0x47, 0x6c, 0x01, random & 255]; const out = rc4Gorgon([...input], key);
     for (let i = 0; i < out.length; i += 1) { let value = out[i]; value = ((value >> 4) | (value << 4)) & 255; const next = i + 1 < out.length ? out[i + 1] : out[0]; out[i] = (~(reverseBits((next ^ value) & 255) ^ 20)) & 255; }
     return HGBytes.concat([HGBytes.from('8404', 'hex'), HGBytes.from([random & 255, (random >> 8) & 255, 0x40, 0x01]), out]).toString('hex');
@@ -539,4 +544,4 @@ function signedSearchRequest({ keyword, page = 1, cursor = null, identity } = {}
 
 
 
-module.exports = { signedSearchRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3, xGorgon, helios, rc4Gorgon };
+module.exports = { signedSearchRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };

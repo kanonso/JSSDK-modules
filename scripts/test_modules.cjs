@@ -393,7 +393,16 @@ console.log("official App dynamic strategy policy-pack tests passed");
   const prefix = upstream.slice(start, split);
   const parser = upstream.slice(split, signStart);
   const signer = upstream.slice(signStart, signEnd);
-  const upstreamCode = prefix + parser + signer + "\nmodule.exports = { signedSearchRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon };";
+  const extraGorgon = `
+function gorgonInput(query, body, timestamp) {
+  const sdk = Buffer.alloc(4); sdk.writeUInt32LE(67503104);
+  return Buffer.concat([crypto.createHash('md5').update(query).digest().subarray(0,4),
+    body ? crypto.createHash('md5').update(body).digest().subarray(0,4) : Buffer.alloc(4),
+    Buffer.alloc(4),sdk,Buffer.from([timestamp>>>24,(timestamp>>>16)&255,(timestamp>>>8)&255,timestamp&255])]);
+}
+`;
+  const upstreamCode = prefix + parser + signer + extraGorgon +
+    "\\nmodule.exports = { signedSearchRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };";
   const fixedNow = 1800000000000;
   class FixedDate extends Date { static now() { return fixedNow; } }
   const fixedMath = Object.create(Math);
@@ -459,8 +468,16 @@ console.log("official App dynamic strategy policy-pack tests passed");
   assert.equal(portModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)),
     upstreamModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)), "App search branch must match upstream");
   const signingRandom = Math.floor(0.123456789 * 65536);
-  assert.equal(portModule.exports.xGorgon(expectedQuery, null, Math.floor(fixedNow / 1000), signingRandom),
-    upstreamModule.exports.xGorgon(expectedQuery, null, Math.floor(fixedNow / 1000), signingRandom), "x-Gorgon helper must match upstream");
+  const signingTime = Math.floor(fixedNow / 1000);
+  const expectedInput = upstreamModule.exports.gorgonInput(expectedQuery, null, signingTime);
+  const actualInput = portModule.exports.gorgonInput(expectedQuery, null, signingTime);
+  assert.equal(Buffer.from(actualInput).toString("hex"), Buffer.from(expectedInput).toString("hex"), "x-Gorgon input bytes must match");
+  const gorgonKey = [0x4a,0x40,0x16,(signingRandom>>8)&255,0x47,0x6c,0x01,signingRandom&255];
+  const expectedRC4 = upstreamModule.exports.rc4Gorgon([...expectedInput], gorgonKey);
+  const actualRC4 = portModule.exports.rc4Gorgon([...actualInput], gorgonKey);
+  assert.equal(Buffer.from(actualRC4).toString("hex"), Buffer.from(expectedRC4).toString("hex"), "x-Gorgon RC4 stream must match");
+  assert.equal(portModule.exports.xGorgon(expectedQuery, null, signingTime, signingRandom),
+    upstreamModule.exports.xGorgon(expectedQuery, null, signingTime, signingRandom), "x-Gorgon helper must match upstream");
   assert.equal(portModule.exports.helios(Math.floor(fixedNow / 1000)),
     upstreamModule.exports.helios(Math.floor(fixedNow / 1000)), "Helios helper must match upstream");
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)));
