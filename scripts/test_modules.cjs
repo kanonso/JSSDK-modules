@@ -46,8 +46,9 @@ function html(router, extra) {
   const {api} = buildHost();
   assert.equal(api.validCategory(""), true);
   assert.equal(api.validCategory("real-drama"), true);
+  assert.equal(api.validCategory("comic"), true);
   assert.equal(api.validCategory("fake-category"), false);
-  assert.equal(api.categories().length, 3);
+  assert.equal(api.categories().length, 4);
 }
 
 {
