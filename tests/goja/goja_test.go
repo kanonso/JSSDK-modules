@@ -420,8 +420,11 @@ func jsUint8(rt *goja.Runtime, data []byte) goja.Value {
 func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 	host := rt.NewObject()
 	state := map[string]string{}
+	processState := map[string]string{}
 	_ = host.Set("loadState", func(key string) string { return state[key] })
 	_ = host.Set("saveState", func(key, value string) { state[key] = value })
+	_ = host.Set("loadProcessState", func(key string) string { return processState[key] })
+	_ = host.Set("saveProcessState", func(key, value string) { if value == "" { delete(processState,key) } else { processState[key] = value } })
 	_ = host.Set("verifyEd25519", func(publicKey, message, signature goja.Value) bool { return false })
 	_ = host.Set("exclusive", func(callbackValue goja.Value) (goja.Value, error) {
 		callback, ok := goja.AssertFunction(callbackValue); if !ok { return nil, errors.New("exclusive expects function") }

@@ -607,6 +607,8 @@ function gorgonInput(query, body, timestamp) {
     parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};},
     loadState:key=>stored[key]||"",
     saveState:(key,value)=>{stored[key]=value;},
+    loadProcessState:key=>volatile[key]||"",
+    saveProcessState:(key,value)=>{if(value)volatile[key]=value;else delete volatile[key];},
     fetch(request){
       requests.push(request);
       if(request.method==="POST") {
@@ -863,7 +865,7 @@ function gorgonInput(query, body, timestamp) {
 
 {
   const mainSource=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/main.js"),"utf8");
-  const stored={},calls=[];
+  const stored={},volatile={},calls=[];
   const seriesId="1234567890123456789",episodeId="2234567890123456789";
   let randomCounter=0;
   const host={
