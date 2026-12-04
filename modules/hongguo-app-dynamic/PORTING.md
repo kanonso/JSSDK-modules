@@ -44,6 +44,14 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - Automated tests verify gzip payload profile, V5 header passthrough, large episode identifiers and episode ordering.
 - Play-model routes and stream decoding are separate remaining work.
 
+## Progress: Unified Goja entrypoint integrated
+
+- Added `main.js` for the independent App source module and a package manifest template.
+- Bundles the Goja helpers through a local module loader (no Node/Electron runtime) and exposes search, suggestions, categories, rankings, detail, media resolution and device reset.
+- App remains the primary source; official website public pages/SEO media are used only as a fallback. Explicit App access denial, 403/429 and protected chapters stop instead of rotating around restrictions.
+- A combined test now covers anonymous registration, App search, category, details, episode ordering, model request/720p resolution and device reset/re-registration.
+- The entrypoint is still an unsigned development template until the live network + phone/Android TV checks pass.
+
 ## Progress: V5 playback signer ported
 
 - Ported the upstream V5 hash branch selection, F13 digest, protocol-specific CarrierV5 transform, Helios, Medusa and final signed-request construction to Goja.

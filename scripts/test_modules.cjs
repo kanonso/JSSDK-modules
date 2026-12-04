@@ -237,3 +237,107 @@ function createAppPlaybackClient(hostApi,v5,deviceApi,sourcePolicy){
   return {resolve};
 }
 module.exports={createAppPlaybackClient,parseRenditions,deriveContentKey,decodeSpadeUrl};
+
+
+{
+  const zlib=require("node:zlib");
+  const mainSource=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/main.js"),"utf8");
+  const saved={};
+  const calls=[];
+  let registrations=0;
+  const sid="1234567890123456789";
+  const vid="2234567890123456789";
+  const host={
+    source:"hongguo-app-dynamic",
+    dramaId:id=>"hongguo-app-dynamic:"+id,
+    chapterId:(series,episode)=>"hongguo-app-dynamic:"+series+":"+episode,
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    utf8Decode:value=>Buffer.from(value).toString("utf8"),
+    hexEncode:value=>Buffer.from(value).toString("hex"),
+    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
+    base64Encode:value=>Buffer.from(value).toString("base64"),
+    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
+    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    sha512:value=>new Uint8Array(crypto.createHash("sha512").update(Buffer.from(value)).digest()),
+    randomBytes:size=>new Uint8Array(Buffer.alloc(size,++registrations)),
+    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
+    gunzip:value=>new Uint8Array(zlib.gunzipSync(Buffer.from(value))),
+    aesCbcEncrypt:(key,iv,data)=>{
+      const cipher=crypto.createCipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));cipher.setAutoPadding(false);
+      return new Uint8Array(Buffer.concat([cipher.update(Buffer.from(data)),cipher.final()]));
+    },
+    aesCbcDecrypt:(key,iv,data)=>{
+      const decipher=crypto.createDecipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));decipher.setAutoPadding(false);
+      return new Uint8Array(Buffer.concat([decipher.update(Buffer.from(data)),decipher.final()]));
+    },
+    preserveIntegers:raw=>raw.replace(/("(?:series_id|vid|device_id|install_id)"\s*:\s*)(\d{16,})(?=\s*[,}])/g,'$1"$2"'),
+    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),host:u.host,hostname:u.hostname,port:u.port,path:u.pathname,query:u.search.replace(/^\?/,""),fragment:u.hash.replace(/^#/,""),userInfo:!!u.username,href:u.href};},
+    loadState:key=>saved[key]||"",
+    saveState:(key,value)=>{saved[key]=value;},
+    verifyEd25519:()=>false,
+    exclusive:callback=>callback(),
+    fetchText:()=>{throw new Error("website fallback was not expected in the App-success path");},
+    fetch(request){
+      calls.push(request);
+      for(const key of Object.keys(request.headers||{})){
+        if(["cookie","authorization"].includes(key.toLowerCase())) throw new Error("App request unexpectedly contains account credentials");
+      }
+      const address=String(request.url||"");
+      let body={};
+      if(address.includes("log5-applog-lf.fqnovel.com")){
+        body={code:0,device_id_str:"7000000000000000001",install_id_str:"7000000000000000002"};
+      }else if(address.includes("/reading/bookapi/search/tab/v")){
+        body={code:0,search_tabs:[{tab_type:11,has_more:false,search_id:"s1",passback:"",next_offset:0,data:[{
+          search_high_light:{title:{text:"整合測試短劇"}},video_data:[{series_id:sid,content_type:1004,title:"整合測試短劇",cover:"https://img.example/cover.jpg",episode_cnt:2,series_intro:"測試"}]
+        }]}]};
+      }else if(address.includes("/reading/distribution/category/landpage/v/")){
+        body={code:0,data:{video_data:[{series_id:sid,content_type:1004,title:"分類測試短劇",cover:"https://img.example/cat.jpg",episode_cnt:2}],has_more:false}};
+      }else if(address.includes("/novel/player/video_detail/v1/")){
+        body={code:0,data:{video_data:{series_id:sid,series_title:"整合測試短劇",series_cover:"https://img.example/detail.jpg",series_intro:"測試詳情",episode_cnt:2,content_type:1004,video_list:[
+          {vid:vid,vid_index:1,title:"第一集",series_id:sid,disable_play:false},
+          {vid:"3234567890123456789",vid_index:2,title:"第二集",series_id:sid,disable_play:false}
+        ]}}};
+      }else if(address.includes("/multi_video_model/preload/v1")||address.includes("/video_model/v1/")){
+        body={code:0,data:{"1004":{[vid]:{video_model:{
+          video_id:"synthetic-video",video_duration:120,
+          video_list:{
+            high:{main_url:"https://v1.qznovelvod.com/public/1080.mp4",codec_type:"h264",vwidth:1920,vheight:1080,quality_desc:"1080p",encrypt:false},
+            middle:{main_url:"https://v1.qznovelvod.com/public/720.mp4",codec_type:"h264",vwidth:1280,vheight:720,quality_desc:"720p",encrypt:false}
+          }
+        }}}}};
+      }else if(address.includes("source-packs/hongguo-playback.pack.json")){
+        return {status:404,blocked:false,oversized:false,body:""};
+      }else{
+        throw new Error("unexpected integration URL: "+address);
+      }
+      return {status:200,blocked:false,oversized:false,body:JSON.stringify(body)};
+    }
+  };
+  const module={exports:{}};
+  vm.runInNewContext("(function(module,exports,host){"+mainSource+"\n})(module,module.exports,host);",{
+    module,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise,encodeURIComponent
+  });
+  const api=module.exports;
+  assert.equal(api.validCategory("real-drama"),true);
+  assert.ok(api.categories().some(item=>item.id==="real-drama"));
+  const search=api.search(1,"整合測試短劇");
+  assert.equal(search.items[0].sourceId,sid);
+  assert.equal(api.suggestions("整合").includes("整合測試短劇"),true);
+  const catalog=api.catalogPage(1,"real-drama");
+  assert.equal(catalog.items[0].sourceId,sid);
+  const detail=api.detail(sid);
+  assert.equal(detail.drama.sourceId,sid);
+  assert.equal(detail.chapters.length,2);
+  assert.equal(detail.chapters[0].currentEpisode,1);
+  const media=api.resolveMedia({chapter:detail.chapters[0],downloadQuality:720});
+  assert.equal(media.url,"https://v1.qznovelvod.com/public/720.mp4");
+  assert.equal(media.quality,720);
+  const beforeReset= calls.filter(r=>String(r.url).includes("device_register")).length;
+  assert.equal(api.devices(false),false);
+  assert.equal(api.devices(true),true);
+  const afterReset= calls.filter(r=>String(r.url).includes("device_register")).length;
+  assert.equal(afterReset,beforeReset+1);
+  const again=api.search(1,"整合測試短劇");
+  assert.equal(again.items[0].sourceId,sid);
+  console.log("Unified Goja App entrypoint passed search/catalog/detail/episode/playback/device-reset flow");
+}
