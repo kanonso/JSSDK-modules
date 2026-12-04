@@ -565,6 +565,6 @@ function gorgonInput(query, body, timestamp) {
   assert.equal(client.search(1,"測試短劇",null).items.length,1);
   assert.equal(requests.length,2,"identical searches should use the short in-memory cache");
   client.reset();
-  assert.deepEqual(client.suggest("").items,[]);
+  assert.equal(client.suggest("").items.length,0);
   console.log("anonymous App registration and signed search Host flow passed");
 }
