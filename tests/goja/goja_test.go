@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/ed25519"
+	"errors"
 	"crypto/md5"
 	"crypto/rand"
 	"encoding/base64"
@@ -96,7 +97,7 @@ func TestAppSM3VectorsInGoja(t *testing.T) {
 
 func TestAppBytePrimitivesInGoja(t *testing.T) {
 	rt := goja.New()
-	exports := loadModule(t, rt, "../../modules/hongguo-app-dynamic/bytes.js")
+	loadModule(t, rt, "../../modules/hongguo-app-dynamic/bytes.js")
 	var result map[string]any
 	script := `
 (function(api) {
@@ -224,7 +225,7 @@ func sourcePackHost(rt *goja.Runtime) *goja.Object {
 	})
 	_ = host.Set("exclusive", func(call goja.FunctionCall) (goja.Value, error) {
 		callback, ok := goja.AssertFunction(call.Argument(0))
-		if !ok { return nil, rt.NewTypeError("exclusive expects a function") }
+		if !ok { return nil, errors.New("exclusive expects a function") }
 		return callback(goja.Undefined())
 	})
 	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
