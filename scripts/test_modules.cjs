@@ -748,3 +748,62 @@ function gorgonInput(query, body, timestamp) {
   assert.deepEqual(Object.keys(signed.headers).sort(),["x-helios","x-khronos","x-medusa","x-ss-stub"]);
   console.log("Goja V5 playback signer passed 32 F13, 4 CarrierV5 and final request vectors");
 }
+
+
+{
+  const zlib=require("node:zlib");
+  const source=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/detail-client.js"),"utf8");
+  const requests=[];
+  const identity={device_id:"7000000000000000001",iid:"7000000000000000002",cdid:"00000000-0000-4000-8000-000000000003"};
+  const host={
+    source:"hongguo-app-dynamic",
+    dramaId:id=>"hongguo-app-dynamic:"+id,
+    chapterId:(sid,vid)=>"hongguo-app-dynamic:"+sid+":"+vid,
+    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),userInfo:!!u.username,href:u.href};},
+    preserveIntegers(raw){return raw.replace(/("(?:series_id|vid)"\s*:\s*)(\d{16,})(?=\s*[,}])/g,'$1"$2"');},
+    fetch(request){
+      requests.push(request);
+      return {status:200,blocked:false,oversized:false,body:JSON.stringify({code:0,data:{video_data:{
+        series_id:"1234567890123456789",series_title:"App 詳情測試",series_cover:"https://img.example/series.jpg",
+        series_intro:"官方 App 詳情說明",episode_cnt:2,content_type:1004,
+        video_list:[
+          {vid:"2234567890123456789",vid_index:2,title:"第二集",series_id:"1234567890123456789"},
+          {vid:"3234567890123456789",vid_index:1,title:"第一集",series_id:"1234567890123456789",disable_play:false}
+        ]
+      }}})};
+    }
+  };
+  const module={exports:{}};
+  vm.runInNewContext("(function(module,exports,host){"+source+"\n})(module,module.exports,host);",{
+    module,host,Uint8Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise
+  });
+  let registered=0;
+  const device={registerAnonymousDevice:()=>{registered++;return identity;}};
+  let signedArgs=null;
+  const v5={signPlaybackV5(args){
+    signedArgs=args;
+    return {url:"https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/?signed=1",
+      headers:{"x-khronos":"1800000000","x-helios":"h","x-medusa":"m","x-ss-stub":"s"}};
+  }};
+  const client=module.exports.createAppDetailClient(host,v5,device);
+  const result=client.detail("1234567890123456789");
+  assert.equal(registered,1);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].method,"POST");
+  assert.equal(requests[0].followRedirects,false);
+  assert.equal(requests[0].headers["x-medusa"],"m");
+  assert.equal("Cookie" in requests[0].headers,false);
+  assert.equal(signedArgs.field21,312);
+  assert.equal(signedArgs.values.device_id,identity.device_id);
+  const uncompressed=zlib.gunzipSync(Buffer.from(signedArgs.body));
+  const payload=JSON.parse(uncompressed.toString("utf8"));
+  assert.equal(payload.series_id,"1234567890123456789");
+  assert.equal(result.drama.title,"App 詳情測試");
+  assert.equal(result.chapters.length,2);
+  assert.equal(result.chapters[0].currentEpisode,1);
+  assert.equal(result.chapters[0].id,"hongguo-app-dynamic:1234567890123456789:3234567890123456789");
+  assert.equal(result.chapters[1].pageUrl,"https://hongguoduanju.com/player/1234567890123456789/2234567890123456789");
+  console.log("V5-signed App detail and large episode-ID parsing tests passed");
+}

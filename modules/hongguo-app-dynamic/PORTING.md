@@ -29,6 +29,14 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - A Goja runtime test exercises the same signer and validates the accepted signature branch and required App headers.
 - Search transport and anonymous device registration are still separate integration steps; this signer milestone alone does not make the App source installable.
 
+## Progress: App detail and episode list client ported
+
+- Added the official App V5-signed video-detail POST using the anonymous process-scoped device identity.
+- Preserves large numeric series/episode IDs as decimal strings; validates the returned series ID, episode IDs, duplicate episodes and completeness.
+- Returns sorted chapters and marks App-disabled episodes as locked; no website or account cookie is added to App requests.
+- Automated tests verify gzip payload profile, V5 header passthrough, large episode identifiers and episode ordering.
+- Play-model routes and stream decoding are separate remaining work.
+
 ## Progress: V5 playback signer ported
 
 - Ported the upstream V5 hash branch selection, F13 digest, protocol-specific CarrierV5 transform, Helios, Medusa and final signed-request construction to Goja.
