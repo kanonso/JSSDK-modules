@@ -167,31 +167,87 @@ function parsePageItems(html, category, page, sourceUrl) {
   const totalPages = Number(data.pagination && data.pagination.totalPages) || nextPage;
   return { items, hasMore: nextPage < totalPages && page < 50 };
 }
+function decodeHtml(value) {
+  return String(value || "").replace(/&(?:amp|lt|gt|quot|apos|#39|#0?39);/g, entity => {
+    const map = {"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&apos;":"'","&#39;":"'","&#039;":"'","&#039;":"'"}; 
+    return map[entity] || entity;
+  }).replace(/&#(\\d+);/g, (_m, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_m, code) => String.fromCodePoint(parseInt(code, 16)));
+}
 function parseRanking(html, category, page) {
-  const seen = {}, items = [];
   const content = String(html || "");
-  for (const match of content.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)) {
-    const article = match[1];
-    const h = /<h2\b[^>]*\bid=["']rank-title-(\d+)["'][^>]*>([\s\S]*?)<\/h2>/i.exec(article);
-    if (!h || article.indexOf("/detail?series_id=" + h[1]) < 0 || seen[h[1]]) continue;
-    const img = /<img\b[^>]*\bsrc=(?:"([^"]*)"|'([^']*)')/i.exec(article);
-    const title = text(h[2]);
-    const id = safeId(h[1]);
-    if (!id || !title) continue;
-    seen[id] = true;
-    const rankMatch = /<span\b[^>]*>\s*(\d+)\s*<\/span>/i.exec(article);
-    const rank = rankMatch ? Number(rankMatch[1]) : 0;
-    items.push({
+  let data = null;
+  for (const script of content.matchAll(/<script\\b([^>]*)>/gi)) {
+    if (!/data-fn-name=["']mergeLoaderData["']/.test(script[1])) continue;
+    const encoded = /data-fn-args=(?:"([^"]*)"|'([^']*)')/.exec(script[1]);
+    if (!encoded) continue;
+    try {
+      const args = JSON.parse(decodeHtml(encoded[1] == null ? encoded[2] : encoded[1]));
+      if (args[0] !== "rank_" + category + "/page" || !Array.isArray(args[1])) continue;
+      const contentRow = args[1].find(item => item && item.key === "content" && item.routerDataFnName === "p");
+      if (contentRow && contentRow.routerDataFnArgs && contentRow.routerDataFnArgs[0]) {
+        data = JSON.parse(contentRow.routerDataFnArgs[0]);
+      }
+    } catch (_) { /* Use rendered SSR cards if the streamed payload is unavailable. */ }
+  }
+  const seen = new Set();
+  const normalize = item => {
+    const id = safeId(item && (item.seriesId || item.series_id));
+    const title = text(item && (item.title || item.series_title || item.series_name));
+    const rank = Number(item && item.rank);
+    if (!id || !title || !Number.isSafeInteger(rank) || rank < 1 || seen.has(id)) return null;
+    seen.add(id);
+    const drama = {
       id: host.dramaId(id), source: host.source, sourceId: id,
       title, name: title, desc: "", intro: "",
-      cover: cover(img && (img[1] || img[2]) || ""),
-      totalEpisode: 0, episodeCount: 0,
-      sortName: rank ? String(rank) : "",
-      url: SITE + "/detail?series_id=" + id
-    });
+      cover: cover(item.cover || item.series_cover || ""),
+      totalEpisode: Array.isArray(item.episodeVids) ? item.episodeVids.length : Number(item.episode_cnt) || 0,
+      episodeCount: Array.isArray(item.episodeVids) ? item.episodeVids.length : Number(item.episode_cnt) || 0,
+      tags: Array.isArray(item.tags) ? item.tags.filter(tag => typeof tag === "string").map(text).filter(Boolean).slice(0,4) : [],
+      sortName: String(rank), url: SITE + "/detail?series_id=" + id
+    };
+    return { rank, drama, metric: text(item.heatText || item.heat || "") };
+  };
+  let items = data && data.isSuccess !== false && Array.isArray(data.rankList)
+    ? data.rankList.map(normalize).filter(Boolean) : [];
+  if (!items.length) {
+    for (const match of content.matchAll(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/gi)) {
+      const article = match[1];
+      const heading = /<h2\\b[^>]*\\bid=["']rank-title-(\\d+)["'][^>]*>([\\s\\S]*?)<\\/h2>/i.exec(article);
+      if (!heading || article.indexOf("/detail?series_id=" + heading[1]) < 0) continue;
+      const img = /<img\\b[^>]*\\bsrc=(?:"([^"]*)"|'([^']*)')/i.exec(article);
+      const tagBlock = /<p\\b[^>]*class=["'][^"']*pc-categories-[^"']*["'][^>]*>([\\s\\S]*?)<\\/p>/i.exec(article);
+      const tags = tagBlock ? Array.from(tagBlock[1].matchAll(/<span\\b[^>]*>([\\s\\S]*?)<\\/span>/gi), tag => text(tag[1])) : [];
+      const plain = text(article);
+      const heat = /[\\d.,]+\\s*[万亿]?\\s*热度/.exec(plain);
+      const item = normalize({
+        seriesId: heading[1], title: decodeHtml(heading[2]),
+        rank: /<span\\b[^>]*>\\s*(\\d+)\\s*<\\/span>/i.exec(article)?.[1],
+        heatText: heat ? heat[0] : "", cover: decodeHtml(img && (img[1] || img[2]) || ""), tags
+      });
+      if (item) items.push(item);
+    }
   }
   if (!items.length) fail("紅果官網榜單資料無法識別");
-  return { items, hasMore: items.length >= 20 && page < 50 };
+  const nav = /<nav\\b[^>]*aria-label=["']榜单分页["'][^>]*>([\\s\\S]*?)<\\/nav>/i.exec(content);
+  const pages = [];
+  if (nav) {
+    for (const link of nav[1].matchAll(/href=["']([^"']+)["']/g)) {
+      try {
+        const parsed = host.parseUrl(host.resolveUrl(SITE + "/", decodeHtml(link[1])));
+        if (parsed.scheme === "https" && parsed.hostname === "hongguoduanju.com" &&
+            parsed.path === "/rank/" + category) {
+          const query = parsed.query || "";
+          const next = /(?:^|&)page=(\\d+)/.exec(query);
+          pages.push(next ? Number(next[1]) : 1);
+        }
+      } catch (_) { /* Ignore invalid external pagination links. */ }
+    }
+  }
+  const current = Number(data && data.pagination && data.pagination.pageNum) || page;
+  const totalPages = Number(data && data.pagination && data.pagination.totalPages) || Math.max(current, ...pages);
+  return { boardId: category, page: current, items, hasMore: current < totalPages,
+    totalPages, updatedText: "" };
 }
 function categories() {
   return CATEGORIES;
