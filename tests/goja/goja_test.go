@@ -110,11 +110,13 @@ func TestAppBytePrimitivesInGoja(t *testing.T) {
   api.write32BE(word, 0, 0x89abcdef);
   const be = api.read32BE(word, 0);
   api.write32LE(word, 0, 0x89abcdef);
+  const toHex = value => Array.prototype.map.call(value, byte =>
+    byte.toString(16).padStart(2, "0")).join("");
   return {
-    proto: host.hexEncode(bytes),
+    proto: toHex(bytes),
     bigEndian: be,
     littleEndian: api.read32LE(word, 0),
-    md5: api.md5Hex("abc"),
+    md5: toHex(host.md5(api.asBytes("abc"))),
     query: api.pythonUrlEncode({text:"中文 !*'()~ +&=%"})
   };
 })(module.exports)
@@ -261,6 +263,15 @@ func TestHongguoSignedPolicyEnvelopeInGoja(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	var envelope map[string]any
 	if err := json.Unmarshal(envelopeRaw, &envelope); err != nil { t.Fatal(err) }
+	// Call the parser directly first so Goja errors are not hidden by the
+	// service's last-known-good fallback handling.
+	parsePack, ok := goja.AssertFunction(api.Get("parsePack"))
+	if !ok { t.Fatal("parsePack export is missing") }
+	nowFunction := rt.ToValue(func() int64 { return 1796371200000 })
+	_, parseErr := parsePack(goja.Undefined(), rt.ToValue(envelope), rt.ToValue("embedded"), host,
+		api.Get("SOURCE_PACK_KEYS"), nowFunction)
+	if parseErr != nil { t.Fatalf("verify upstream policy envelope in Goja: %v", parseErr) }
+
 	options := rt.NewObject()
 	_ = options.Set("bundledEnvelope", envelope)
 	serviceValue, err := createService(goja.Undefined(), host, options)
