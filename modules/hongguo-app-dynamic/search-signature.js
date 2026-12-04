@@ -544,4 +544,5 @@ function signedSearchRequest({ keyword, page = 1, cursor = null, identity } = {}
 
 
 
-module.exports = { signedSearchRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };
+function md5Hex(value) { return crypto.createHash("md5").update(value).digest("hex"); }
+module.exports = { signedSearchRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits, md5Hex };

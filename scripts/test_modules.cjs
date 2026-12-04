@@ -469,6 +469,10 @@ function gorgonInput(query, body, timestamp) {
     upstreamModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)), "App search branch must match upstream");
   const signingRandom = Math.floor(0.123456789 * 65536);
   const signingTime = Math.floor(fixedNow / 1000);
+  assert.equal(portModule.exports.md5Hex(expectedQuery),
+    crypto.createHash("md5").update(expectedQuery).digest("hex"), "Host MD5 string hashing must match Node UTF-8");
+  assert.equal(Buffer.from(portHost.utf8Encode(expectedQuery)).toString("hex"),
+    Buffer.from(expectedQuery, "utf8").toString("hex"), "Host UTF-8 input bytes must match Node");
   const expectedInput = upstreamModule.exports.gorgonInput(expectedQuery, null, signingTime);
   const actualInput = portModule.exports.gorgonInput(expectedQuery, null, signingTime);
   assert.equal(Buffer.from(actualInput).toString("hex"), Buffer.from(expectedInput).toString("hex"), "x-Gorgon input bytes must match");
