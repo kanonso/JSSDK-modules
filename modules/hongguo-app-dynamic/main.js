@@ -75,7 +75,6 @@ function write32(bytes, offset, value) {
 }
 module.exports = { sm3 };
 
-
 };
 __factories["search-signature"]=function(module,exports,host,moduleLoad){
 // SPDX-License-Identifier: GPL-3.0-only
@@ -661,7 +660,6 @@ function signedMetadataRequest(apiPath, values = {}, payload = null) {
 function md5Hex(value) { return crypto.createHash("md5").update(value).digest("hex"); }
 module.exports = { signedSearchRequest, signedMetadataRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits, md5Hex, HGBytes, hostCrypto: crypto };
 
-
 };
 __factories["search"]=function(module,exports,host,moduleLoad){
 // SPDX-License-Identifier: GPL-3.0-only
@@ -742,7 +740,6 @@ function parseAppSearchPayload(payload, options) {
   };
 }
 module.exports = { parseAppSearchPayload, parseSearchInteger, cleanTitle, appCover };
-
 
 };
 __factories["source-pack"]=function(module,exports,host,moduleLoad){
@@ -1148,7 +1145,6 @@ module.exports = {
   canonicalize, decodeEnvelope, normalizePolicy, validatePack, parsePack, createSourcePackService
 };
 
-
 };
 __factories["device"]=function(module,exports,host,moduleLoad){
 // SPDX-License-Identifier: GPL-3.0-only
@@ -1297,7 +1293,6 @@ function resetAnonymousDevice() {
 }
 module.exports = { registerAnonymousDevice, resetAnonymousDevice, randomUUID, joinBytes };
 
-
 };
 __factories["app-client"]=function(module,exports,host,moduleLoad){
 // SPDX-License-Identifier: GPL-3.0-only
@@ -1360,7 +1355,6 @@ function createAppSearchClient(hostApi, signer, parser, deviceApi) {
   return {search,suggest,reset};
 }
 module.exports = { createAppSearchClient };
-
 
 };
 __factories["catalog-client"]=function(module,exports,host,moduleLoad){
@@ -1616,7 +1610,6 @@ function createAppCatalogClient(hostApi, signer) {
 }
 module.exports = { createAppCatalogClient };
 
-
 };
 __factories["detail-client"]=function(module,exports,host,moduleLoad){
 // SPDX-License-Identifier: GPL-3.0-only
@@ -1714,7 +1707,6 @@ function createAppDetailClient(hostApi, v5, deviceApi) {
   return {detail};
 }
 module.exports={createAppDetailClient};
-
 
 };
 __factories["playback-v5"]=function(module,exports,host,moduleLoad){
@@ -2025,7 +2017,6 @@ function signPlaybackV5(input) {
 
 module.exports = { signPlaybackV5 };
 
-
 };
 __factories["playback-client"]=function(module,exports,host,moduleLoad){
 // SPDX-License-Identifier: GPL-3.0-only
@@ -2267,7 +2258,6 @@ function createAppPlaybackClient(hostApi,v5,deviceApi,sourcePolicy){
   return {resolve};
 }
 module.exports={createAppPlaybackClient,parseRenditions,deriveContentKey,decodeSpadeUrl};
-
 
 };
 __factories["official-web"]=function(module,exports,host,moduleLoad){
@@ -2692,7 +2682,6 @@ module.exports = {
   detail,
   resolveMedia
 };
-
 
 };
 
