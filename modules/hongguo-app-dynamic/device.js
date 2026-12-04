@@ -5,6 +5,31 @@ const REGISTER_URL = "https://log5-applog-lf.fqnovel.com/service/2/device_regist
 const KDF_SALT = host.hexDecode("4dd4c2e6b83162090e52b3c7a6733ba41cb2462b829ab58a196b39db57177524f49baf7f08e8d68d26a72e37c1a95a2f1f05a51892aef2949732b62a38aadd58");
 let cachedIdentity = null;
 let registrationRetryAfter = 0;
+const PROCESS_IDENTITY_KEY = "hongguo-anonymous-device-v1";
+
+function readProcessIdentity() {
+  if (cachedIdentity) return cachedIdentity;
+  if (typeof host.loadProcessState !== "function") return null;
+  try {
+    const raw = host.loadProcessState(PROCESS_IDENTITY_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (value && typeof value.device_id === "string" && /^[0-9]{1,30}$/.test(value.device_id) &&
+        typeof value.iid === "string" && /^[0-9]{1,30}$/.test(value.iid) &&
+        typeof value.cdid === "string" && /^[a-f0-9-]{36}$/i.test(value.cdid)) {
+      cachedIdentity = Object.freeze(value);
+      return cachedIdentity;
+    }
+  } catch (_) {}
+  return null;
+}
+function writeProcessIdentity(value) {
+  cachedIdentity = Object.freeze(value);
+  if (typeof host.saveProcessState === "function") {
+    host.saveProcessState(PROCESS_IDENTITY_KEY, JSON.stringify(cachedIdentity));
+  }
+  return cachedIdentity;
+}
 
 function joinBytes() {
   let length = 0;
@@ -43,8 +68,10 @@ function responseId(response, name) {
   return "";
 }
 function registerAnonymousDevice() {
-  if (cachedIdentity) return cachedIdentity;
-  if (Date.now() < registrationRetryAfter) throw new Error("匿名設備註冊暫時失敗，請稍後再試");
+  const register = function() {
+    const existing = readProcessIdentity();
+    if (existing) return existing;
+    if (Date.now() < registrationRetryAfter) throw new Error("匿名設備註冊暫時失敗，請稍後再試");
   const now = Date.now();
   const cdid = randomUUID();
   const header = {
@@ -96,9 +123,18 @@ function registerAnonymousDevice() {
     registrationRetryAfter = Date.now()+10000;
     throw new Error("匿名設備註冊未被服務端接受");
   }
-  cachedIdentity = Object.freeze({device_id:deviceId,iid,cdid});
   registrationRetryAfter = 0;
-  return cachedIdentity;
+    return writeProcessIdentity({device_id:deviceId,iid,cdid});
+  };
+  return typeof host.exclusive === "function" ? host.exclusive(register) : register();
 }
-function resetAnonymousDevice() { cachedIdentity=null; registrationRetryAfter=0; }
+function resetAnonymousDevice() {
+  const reset = function() {
+    cachedIdentity = null;
+    registrationRetryAfter = 0;
+    if (typeof host.saveProcessState === "function") host.saveProcessState(PROCESS_IDENTITY_KEY, "");
+    return true;
+  };
+  return typeof host.exclusive === "function" ? host.exclusive(reset) : reset();
+}
 module.exports = { registerAnonymousDevice, resetAnonymousDevice, randomUUID, joinBytes };
