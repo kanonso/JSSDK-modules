@@ -402,7 +402,7 @@ function gorgonInput(query, body, timestamp) {
 }
 `;
   const upstreamCode = prefix + parser + signer + extraGorgon +
-    "\\nmodule.exports = { signedSearchRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };";
+    "\nmodule.exports = { signedSearchRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };";
   const fixedNow = 1800000000000;
   class FixedDate extends Date { static now() { return fixedNow; } }
   const fixedMath = Object.create(Math);
