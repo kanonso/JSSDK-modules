@@ -1,0 +1,59 @@
+{
+  "id": "hongguo-js",
+  "name": "紅果 JS 站源",
+  "description": "獨立 JavaScript Provider：App 搜尋與聯想詞、公開目錄／榜單／詳情及官網公開播放解析。搜尋僅使用 App 搜尋接口；失敗不切換官網搜尋、不合併來源。受保護媒體不解密、不代理。",
+  "adult": false,
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "runtime": "JAVASCRIPT",
+  "entryPoint": "main.js",
+  "allowedDomains": [
+    "fqnovel.com",
+    "*.fqnovel.com",
+    "snssdk.com",
+    "*.snssdk.com",
+    "raw.githubusercontent.com",
+    "cdn.jsdelivr.net",
+    "fastly.jsdelivr.net",
+    "log5-applog-lf.fqnovel.com",
+    "hongguoduanju.com",
+    "fqnovelvod.com",
+    "*.fqnovelvod.com",
+    "qznovelvod.com",
+    "*.qznovelvod.com",
+    "douyinvod.com",
+    "*.douyinvod.com"
+  ],
+  "capabilities": [
+    "search",
+    "rankings",
+    "suggestions",
+    "devices"
+  ],
+  "signingKeyId": "kanonso-jssdk-modules-2026",
+  "files": {
+    "main.js": "<GENERATE_SHA256_BEFORE_SIGNING>"
+  },
+  "rankings": [
+    {
+      "id": "hot-drama",
+      "name": "熱播榜",
+      "description": "紅果 JS 站源熱播榜"
+    },
+    {
+      "id": "hot-real-drama",
+      "name": "真人短劇榜",
+      "description": "紅果 JS 站源真人短劇榜"
+    },
+    {
+      "id": "hot-comic-drama",
+      "name": "漫劇榜",
+      "description": "紅果 JS 站源漫劇榜"
+    },
+    {
+      "id": "hot-ai-drama",
+      "name": "AI 短劇榜",
+      "description": "紅果 JS 站源 AI 短劇榜"
+    }
+  ]
+}
