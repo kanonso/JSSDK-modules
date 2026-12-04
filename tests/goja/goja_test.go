@@ -191,13 +191,13 @@ func TestAppSearchPayloadParserInGoja(t *testing.T) {
 func sourcePackHost(rt *goja.Runtime) *goja.Object {
 	host := rt.NewObject()
 	state := map[string]string{}
-	_ = host.Set("base64Decode", func(call goja.FunctionCall) goja.Value {
-		decoded, err := base64.StdEncoding.DecodeString(call.Argument(0).String())
+	_ = host.Set("base64Decode", func(encoded string) goja.Value {
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil { panic(rt.NewGoError(err)) }
 		return jsBytes(rt, decoded)
 	})
-	_ = host.Set("utf8Decode", func(call goja.FunctionCall) string {
-		return string(bytesFromJS(rt, call.Argument(0)))
+	_ = host.Set("utf8Decode", func(value goja.Value) string {
+		return string(bytesFromJS(rt, value))
 	})
 	_ = host.Set("verifyEd25519", func(publicKeyValue, messageValue, signatureValue goja.Value) bool {
 		publicKey := bytesFromJS(rt, publicKeyValue)
@@ -206,8 +206,8 @@ func sourcePackHost(rt *goja.Runtime) *goja.Object {
 		if len(publicKey) != ed25519.PublicKeySize || len(signature) != ed25519.SignatureSize { return false }
 		return ed25519.Verify(ed25519.PublicKey(publicKey), message, signature)
 	})
-	_ = host.Set("parseUrl", func(call goja.FunctionCall) (*goja.Object, error) {
-		parsed, err := url.Parse(call.Argument(0).String())
+	_ = host.Set("parseUrl", func(address string) (*goja.Object, error) {
+		parsed, err := url.Parse(address)
 		if err != nil { return nil, err }
 		value := rt.NewObject()
 		_ = value.Set("scheme", parsed.Scheme)
@@ -219,14 +219,14 @@ func sourcePackHost(rt *goja.Runtime) *goja.Object {
 		_ = value.Set("href", parsed.String())
 		return value, nil
 	})
-	_ = host.Set("loadState", func(call goja.FunctionCall) string {
-		return state[call.Argument(0).String()]
+	_ = host.Set("loadState", func(key string) string {
+		return state[key]
 	})
-	_ = host.Set("saveState", func(call goja.FunctionCall) {
-		state[call.Argument(0).String()] = call.Argument(1).String()
+	_ = host.Set("saveState", func(key, value string) {
+		state[key] = value
 	})
-	_ = host.Set("exclusive", func(call goja.FunctionCall) (goja.Value, error) {
-		callback, ok := goja.AssertFunction(call.Argument(0))
+	_ = host.Set("exclusive", func(callbackValue goja.Value) (goja.Value, error) {
+		callback, ok := goja.AssertFunction(callbackValue)
 		if !ok { return nil, errors.New("exclusive expects a function") }
 		return callback(goja.Undefined())
 	})
