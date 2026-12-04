@@ -523,7 +523,7 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 		} else if strings.Contains(address, "/multi_video_model/preload/v1") || strings.Contains(address, "/video_model/v1/") {
 			response["body"] = `{"code":0,"data":{"1004":{"2234567890123456789":{"video_model":{"video_id":"test-video","video_duration":120,"video_list":{"high":{"main_url":"https://v1.qznovelvod.com/public/1080.mp4","codec_type":"h264","vwidth":1920,"vheight":1080,"quality_desc":"1080p","encrypt":false},"medium":{"main_url":"https://v1.qznovelvod.com/public/720.mp4","codec_type":"h264","vwidth":1280,"vheight":720,"quality_desc":"720p","encrypt":false}}}}}}}`
 		} else if strings.Contains(address, "source-packs/hongguo-playback.pack.json") {
-			_ = response.Set("status", 404); _ = response.Set("body","")
+			response["status"] = 404; response["body"] = ""
 		} else {
 			_ = response.Set("status",404); _ = response.Set("body","")
 		}
@@ -613,9 +613,9 @@ func TestUnifiedAppModuleInGoja(t *testing.T) {
 		t.Fatalf("App playback URL = %s",media.Get("url").String())
 	}
 	if media.Get("quality").ToInteger()!=720 { t.Fatalf("App playback quality = %d",media.Get("quality").ToInteger()) }
-	reset := call("devices",goja.False())
+	reset := call("devices",rt.ToValue(false))
 	if reset.ToBoolean() { t.Fatal("devices(false) should reset and return false") }
-	registered := call("devices",goja.True())
+	registered := call("devices",rt.ToValue(true))
 	if !registered.ToBoolean() { t.Fatal("devices(true) should register a fresh anonymous device") }
 	if requests < 7 { t.Fatalf("Goja Host request count = %d, want search/detail/playback and re-register",requests) }
 }
