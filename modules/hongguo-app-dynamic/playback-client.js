@@ -155,7 +155,7 @@ function parseRenditions(info,vid,quality){
     throw appError(bytevc2?"本集只返回 ByteVC2，JSSDK 解碼器不支援":"沒有尺寸可確認且符合所選清晰度的 H.264/HEVC 片源",
       quality==="auto"?"APP_NO_COMPATIBLE_SOURCE":"APP_QUALITY_UNAVAILABLE");
   }
-  available.sort((a,b)=>a.rank-b.rank||b.pixels-a.pixels);
+  available.sort((a,b)=>a.rank-b.rank||(quality==="auto"?b.pixels-a.pixels:a.pixels-b.pixels));
   const best=quality==="auto"?available[0]:available[0];
   const sameTier=available.filter(row=>row.pixels===best.pixels&&row.rank<3);
   const variants=[];
