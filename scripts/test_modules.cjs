@@ -911,7 +911,7 @@ function gorgonInput(query, body, timestamp) {
           video_data:[{series_id:seriesId,content_type:1004,title:"整合測試短劇",cover:"https://img.example/cover.jpg",episode_cnt:2,series_intro:"測試"}]
         }]}]};
       }else if(address.includes("/reading/distribution/category/landpage/v/")){
-        payload={code:0,data:{video_data:[{series_id:seriesId,content_type:1004,title:"分類測試短劇",cover:"https://img.example/cat.jpg",episode_cnt:2}],has_more:false}};
+        payload={code:0,data:{video_data:[{series_id:seriesId,content_type:1004,title:"分類測試短劇",content_type:1,cover:"https://img.example/cat.jpg",episode_cnt:2}],has_more:false}};
       }else if(address.includes("/novel/player/video_detail/v1/")){
         payload={code:0,data:{video_data:{series_id:seriesId,series_title:"整合測試短劇",series_cover:"https://img.example/detail.jpg",series_intro:"測試詳情",episode_cnt:2,content_type:1004,video_list:[
           {vid:episodeId,vid_index:1,title:"第一集",series_id:seriesId,disable_play:false},

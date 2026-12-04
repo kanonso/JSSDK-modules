@@ -517,7 +517,7 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 			}
 			response["body"] = `{"code":0,"search_tabs":[{"tab_type":11,"has_more":false,"search_id":"search-1","passback":"","next_offset":0,"data":[{"search_high_light":{"title":{"text":"測試短劇"}},"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"測試短劇","cover":"https://img.example/cover.jpg","episode_cnt":18,"series_intro":"測試描述"}]}]}]}`
 		} else if strings.Contains(address, "/reading/distribution/category/landpage/v/") {
-			response["body"] = `{"code":0,"data":{"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"分類測試短劇","cover":"https://img.example/cat.jpg","episode_cnt":2}],"has_more":false}}`
+			response["body"] = `{"code":0,"data":{"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"分類測試短劇","content_type":1,"cover":"https://img.example/cat.jpg","episode_cnt":2}],"has_more":false}}`
 		} else if strings.Contains(address, "/novel/player/video_detail/v1/") {
 			response["body"] = `{"code":0,"data":{"video_data":{"series_id":"1234567890123456789","series_title":"測試短劇","series_cover":"https://img.example/detail.jpg","series_intro":"Goja 詳情","episode_cnt":2,"content_type":1004,"video_list":[{"vid":"2234567890123456789","vid_index":1,"title":"第一集","series_id":"1234567890123456789","disable_play":false},{"vid":"3234567890123456789","vid_index":2,"title":"第二集","series_id":"1234567890123456789","disable_play":false}]}}}`
 		} else if strings.Contains(address, "/multi_video_model/preload/v1") || strings.Contains(address, "/video_model/v1/") {
