@@ -646,7 +646,7 @@ function gorgonInput(query, body, timestamp) {
       return {status:200,blocked:false,oversized:false,body:JSON.stringify(rank)};
     }
   };
-  const load=(source)=>{const module={exports:{}};vm.runInNewContext("(function(module,exports,host){"+source+"\\n})(module,module.exports,host);",{
+  const load=(source)=>{const module={exports:{}};vm.runInNewContext("(function(module,exports,host){"+source+"\n})(module,module.exports,host);",{
     module,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date,Math,Promise,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,encodeURIComponent
   });return module.exports;};
   const signer=load(signerCode);
@@ -662,8 +662,9 @@ function gorgonInput(query, body, timestamp) {
   const page2=client.catalogPage(2,"real-drama");
   assert.equal(page2.items[0].sourceId,"2234567890123456789");
   assert.equal(page2.hasMore,false);
-  assert.match(requests[1].url,/offset=15/);
-  assert.match(requests[1].url,/session_id=catalog-session-1/);
+  const pageTwoBody=JSON.parse(Buffer.from(requests[1].body).toString("utf8"));
+  assert.equal(pageTwoBody.offset,15);
+  assert.equal(pageTwoBody.session_id,"catalog-session-1");
   const ranking=client.rankingPage("hot-real-drama",1);
   assert.equal(ranking.items.length,1);
   assert.equal(ranking.items[0].rank,1);
