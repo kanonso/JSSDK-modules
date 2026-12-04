@@ -186,7 +186,48 @@ function html(router, extra) {
     "text=%E4%B8%AD%E6%96%87%20%21*%27%28%29~%20%2B%26%3D%25");
 }
 
-console.log("official website and App crypto primitive tests passed");
+
+
+{
+  const fs = require("node:fs"), path = require("node:path");
+  const source = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/search.js"), "utf8");
+  const host = { source:"hongguo-app-dynamic", dramaId:id => "hongguo-app-dynamic:"+id };
+  const module = { exports:{} };
+  vm.runInNewContext("(function(module,exports,host){" + source + "\n})", {
+    Set, Uint8Array, Number, Math, Error, TypeError, RangeError, String, Object, Array, JSON, RegExp
+  })(module,module.exports,host);
+  const api=module.exports;
+  const payload={code:0,search_tabs:[{
+    tab_type:11,has_more:true,next_offset:20,search_id:"sid-1",passback:"pb-1",
+    data:[
+      {book_id:"123",search_high_light:{title:{text:"測試短劇"}},
+        video_data:[{series_id:"123",title:"ignored",cover:"https://img.example/a.jpg",episode_cnt:88}]},
+      {video_data:[]}
+    ]
+  }]};
+  const parsed=api.parseAppSearchPayload(payload,{page:1});
+  assert.equal(parsed.items.length,1);
+  assert.equal(parsed.items[0].sourceId,"123");
+  assert.equal(parsed.items[0].title,"測試短劇");
+  assert.equal(parsed.items[0].totalEpisode,88);
+  assert.deepEqual(parsed.cursor,{search_id:"sid-1",passback:"pb-1",next_offset:20});
+  const album=api.parseAppSearchPayload({code:0,search_tabs:[{tab_type:11,data:[
+    {search_high_light:{title:{text:"創作者合集"}},video_data:[{series_id:"7676321126145854488",content_type:1003,
+      album_info:{album_id_str:"7676321126145854488",title:"創作者合集",episode_cnt:20}}]},
+    {search_high_light:{title:{text:"正常短劇"}},video_data:[{series_id:"7670427740574600216",content_type:1004,episode_cnt:71}]}
+  ]}]});
+  assert.deepEqual(Array.from(album.items,x=>[x.title,x.sourceId,x.contentType,x.totalEpisode]),[
+    ["創作者合集","7676321126145854488","1003",20],
+    ["正常短劇","7670427740574600216","1004",71]
+  ]);
+  const heic=api.parseAppSearchPayload({code:0,search_tabs:[{tab_type:11,data:[
+    {search_high_light:{title:{text:"HEIC 剧"}},video_data:[{series_id:"456",cover:"https://img.example/a.heic?x=1"}]}
+  ]}]});
+  assert.equal(heic.items[0].cover,"");
+  assert.throws(()=>api.parseAppSearchPayload({code:7,search_tabs:[]}),/業務錯誤/);
+}
+
+console.log("official website and App crypto/search parser tests passed");
 
 
 function policyTestHost(initialRemote = null) {
