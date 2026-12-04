@@ -110,11 +110,11 @@ const crypto = {
   createHash(name) {
     const algorithm = String(name).toLowerCase();
     if (algorithm !== "md5") throw new Error("unsupported App search hash " + algorithm);
-    let data = HGBytes.alloc(0);
+    let data = null;
     return {
-      update(value) { data = HGBytes.concat([data, HGBytes.from(value)]); return this; },
+      update(value) { data = HGBytes.from(value); return this; },
       digest(encoding) {
-        const result = HGBytes.from(host.md5(data));
+        const result = HGBytes.from(host.md5(data || HGBytes.alloc(0)));
         return encoding ? result.toString(encoding) : result;
       }
     };
