@@ -4,6 +4,11 @@
 // Public wire constants, no captured sessions, SDK, VM or PolyForm implementation.
 'use strict';
 
+const { HGBytes, hostCrypto: crypto } = require('./search-signature');
+const { sm3 } = require('./sm3');
+const Buffer = HGBytes;
+const gunzipSync = data => HGBytes.from(host.gunzip(data));
+
 const PROCESS_NONCE = crypto.randomBytes(18).toString('base64url');
 const PROCESS_STARTED = Date.now();
 const MAGIC = Buffer.from('2d4b4fca49750d433fb5ae2c226dcc56', 'hex');
