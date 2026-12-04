@@ -974,7 +974,7 @@ function gorgonInput(query, body, timestamp) {
     fetch:()=>{appPrimaryCalls++;throw new Error("APP_PRIMARY_SEARCH_FAILED");}
   });
   const failureModule={exports:{}};
-  vm.runInNewContext("(function(module,exports,host){"+mainSource+"\\n})(module,module.exports,host);",{
+  vm.runInNewContext("(function(module,exports,host){"+mainSource+"\n})(module,module.exports,host);",{
     module:failureModule,host:failureHost,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,
     Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,
     JSON,Promise,encodeURIComponent
