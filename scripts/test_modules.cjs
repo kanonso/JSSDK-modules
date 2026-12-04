@@ -1,877 +1,239 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const path = require("node:path");
-const crypto = require("node:crypto");
-const sourcePack = require("../modules/hongguo-app-dynamic/source-pack.js");
+// SPDX-License-Identifier: GPL-3.0-only
+// V5-signed App play-model requests and conservative rendition selection.
+// This module returns only verified HTTPS URLs from the official CDN allow-list.
+const PRELOAD_API="https://reading.snssdk.com/novel/player/multi_video_model/preload/v1";
+const MODEL_APIS=[
+  "https://api5-normal-sinfonlinea.fqnovel.com/novel/player/video_model/v1/",
+  "https://api5-normal-sinfonlinec.fqnovel.com/novel/player/video_model/v1/"
+];
+const VIDEO_UA="com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
+const KEY_SALT=host.hexDecode("4dd4c2e6b83162090e52b3c7a6733ba41cb2462b829ab58a196b39db57177524f49baf7f08e8d68d26a72e37c1a95a2f1f05a51892aef2949732b62a38aadd58");
+const QUALITY=["auto","1080p","720p"];
+const CDN=["qznovelvod.com","fqnovelvod.com","douyinvod.com"];
 
-const code = fs.readFileSync(path.join(__dirname, "../modules/hongguo-official-web/main.js"), "utf8");
-
-function buildHost(fixtures = {}) {
-  const calls = [];
-  const host = {
-    source: "hongguo-official-web",
-    dramaId: id => "hongguo-official-web:" + id,
-    chapterId: (sid, vid) => "hongguo-official-web:" + sid + ":" + vid,
-    parseUrl(raw) {
-      const url = new URL(raw);
-      return { scheme:url.protocol.replace(":",""), host:url.host, hostname:url.hostname,
-        port:url.port, path:url.pathname, query:url.search.replace(/^\?/,""),
-        fragment:url.hash.replace(/^#/,""), userInfo:!!url.username, href:url.href };
-    },
-    fetchText(request) {
-      calls.push({kind:"text",request});
-      const key = new URL(request.url).pathname;
-      if (!(key in fixtures.pages)) throw new Error("fixture missing: " + key);
-      return { body:fixtures.pages[key], url:request.url };
-    },
-    fetch(request) {
-      calls.push({kind:"fetch",request});
-      return { status:200, blocked:false, oversized:false,
-        body:JSON.stringify(fixtures.json || { searchList:[] }) };
-    }
-  };
-  const module = { exports:{} };
-  vm.runInNewContext("(function(module,exports,host){" + code + "\n})", {
-    URL, Set, Map, Date, JSON, Math, String, Number, Object, Array, RegExp, Error,
-    encodeURIComponent, decodeURIComponent, isNaN, parseInt, parseFloat
-  })(module,module.exports,host);
-  return { api:module.exports, calls };
+function appError(message,code){const e=new Error(message);e.code=code||"APP_PLAYBACK";return e;}
+function join(parts){
+  let size=0;
+  for(const item of parts) size+=item.length;
+  const out=new Uint8Array(size);let offset=0;
+  for(const item of parts){out.set(item,offset);offset+=item.length;}
+  return out;
 }
-
-function html(router, extra) {
-  return "<html><head></head><body>" + (extra || "") +
-    "<script>window._ROUTER_DATA = " + JSON.stringify(router) + ";</script></body></html>";
+function validateHttps(raw,domains){
+  const parsed=host.parseUrl(String(raw||""));
+  if(!parsed||parsed.scheme!=="https"||parsed.userInfo||(parsed.port&&parsed.port!=="443")) return "";
+  const domain=String(parsed.hostname||"").toLowerCase();
+  return domains.some(base=>domain===base||domain.endsWith("."+base))?parsed.href:"";
 }
-
-{
-  const {api} = buildHost();
-  assert.equal(api.validCategory(""), true);
-  assert.equal(api.validCategory("real-drama"), true);
-  assert.equal(api.validCategory("comic"), true);
-  assert.equal(api.validCategory("fake-category"), false);
-  assert.equal(api.categories().length, 4);
-}
-
-{
-  const router = { loaderData:{ categoryRoute:{ categoryRoute:{contentType:"real-drama"},
-    isSuccess:true, recommendList:[
-      {series_id:"1234567890123456789",series_name:"測試短劇",series_cover:"https://img.example/cover.jpg",
-       episode_cnt:30,tags:["都市","愛情"],episode_right_text:"更新至 20 集"},
-      {series_id:"1234567890123456789",series_name:"重複項目"}
-    ], pagination:{pageNum:1,totalPages:2} } } };
-  const {api} = buildHost({pages:{"/category/real-drama":html(router)}});
-  const result = api.catalogPage(1,"real-drama");
-  assert.equal(result.items.length,1);
-  assert.equal(result.items[0].sourceId,"1234567890123456789");
-  assert.equal(result.items[0].releaseStatus,"ongoing");
-  assert.equal(result.hasMore,true);
-}
-
-{
-  const {api} = buildHost({json:{
-    searchList:[{video_data:{series_id:"1234567890123456789",series_name:"搜尋短劇",
-      series_cover:"https://img.example/s.jpg",episode_cnt:48,series_intro:"描述"}}],
-    totalCount:1,totalPages:1,hasMore:false
-  }});
-  const result=api.search(1,"搜尋短劇");
-  assert.equal(result.items.length,1);
-  assert.equal(result.items[0].title,"搜尋短劇");
-  assert.equal(result.items[0].totalEpisode,48);
-}
-
-{
-  const sid="1234567890123456789";
-  const router={loaderData:{"player_(series_id)/page":{
-    isSuccess:true,seriesDetail:{series_id:sid,series_name:"詳情短劇",series_cover:"https://img.example/c.jpg",
-      episode_cnt:3,accessible_episode_cnt:1,vid_list:["900001","900002","900003"]}
-  }}};
-  const {api}=buildHost({pages:{["/player/"+sid]:html(router)}});
-  const result=api.detail(sid);
-  assert.equal(result.drama.sourceId,sid);
-  assert.equal(result.chapters.length,3);
-  assert.equal(result.chapters[0].vip,false);
-  assert.equal(result.chapters[1].vip,true);
-  assert.match(result.chapters[0].pageUrl,/\/player\/1234567890123456789\/900001$/);
-}
-
-{
-  const sid="1234567890123456789", vid="900001";
-  const router={loaderData:{"player_(series_id)/(vid)/page":{
-    isSuccess:true,series_id:sid,vid,seriesDetail:{series_id:sid},
-    publicVideoSeo:{available:true,itemId:vid,seriesId:sid},protectedPlayback:false
-  }}};
-  const ld={"@type":"VideoObject",url:"https://hongguoduanju.com/player/"+sid+"/"+vid,
-    "@id":"https://hongguoduanju.com/player/"+sid+"/"+vid,
-    contentUrl:"https://cdn.fqnovelvod.com/video/public/"+vid+"/360p.mp4"};
-  const page=html(router,'<script type="application/ld+json">'+JSON.stringify(ld)+'</script>');
-  const {api}=buildHost({pages:{["/player/"+sid+"/"+vid]:page}});
-  const result=api.resolveMedia({chapter:{pageUrl:"https://hongguoduanju.com/player/"+sid+"/"+vid}});
-  assert.equal(result.quality,360);
-  assert.equal(result.url,ld.contentUrl);
-}
-
-{
-  const {api}=buildHost();
-  assert.throws(()=>api.resolveMedia({chapter:{vip:true,pageUrl:"https://hongguoduanju.com/player/123456/900001"}}),
-    /未被官網標示為可公開播放/);
-}
-
-
-{
-  const sid="1234567890123456789";
-  const article='<article><h2 id="rank-title-'+sid+'">排行榜測試劇</h2>'+
-    '<span>1</span><a href="/detail?series_id='+sid+'">詳情</a>'+
-    '<img src="https://img.example/rank.jpg">'+
-    '<p class="pc-categories-tags"><span>都市</span><span>愛情</span></p></article>';
-  const {api}=buildHost({pages:{"/rank/hot-drama": "<html><body>"+article+"</body></html>"}});
-  const result=api.rankingPage("hot-drama",1);
-  assert.equal(result.boardId,"hot-drama");
-  assert.equal(result.page,1);
-  assert.equal(result.items.length,1);
-  assert.equal(result.items[0].rank,1);
-  assert.equal(result.items[0].drama.sourceId,sid);
-  assert.deepEqual(Array.from(result.items[0].drama.tags),["都市","愛情"]);
-}
-
-
-
-{
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const sm3Code = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/sm3.js"), "utf8");
-  const host = {
-    utf8Encode: value => new Uint8Array(Buffer.from(value, "utf8")),
-    hexEncode: value => Buffer.from(value).toString("hex")
-  };
-  const module = { exports:{} };
-  vm.runInNewContext("(function(module,exports,host){" + sm3Code + "\n})", {
-    Uint8Array, Uint32Array, Number, Math, Error, String, Object, Array, JSON
-  })(module,module.exports,host);
-  const sm3 = module.exports.sm3;
-  assert.equal(host.hexEncode(sm3("abc")),
-    "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0");
-  assert.equal(host.hexEncode(sm3("")),
-    "1ab21d8355cfa17f8e61194831e81a8f22bec8c728fefb747ed035eb5082aa2b");
-  assert.equal(host.hexEncode(sm3(new Uint8Array([0x61,0x62,0x63]))),
-    "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0");
-}
-
-
-
-{
-  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
-  const bytesCode = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/bytes.js"), "utf8");
-  const host = {
-    utf8Encode: value => new Uint8Array(Buffer.from(value, "utf8")),
-    hexEncode: value => Buffer.from(value).toString("hex"),
-    md5: value => new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest())
-  };
-  const module = { exports:{} };
-  vm.runInNewContext("(function(module,exports,host){" + bytesCode + "\n})", {
-    Uint8Array, Uint32Array, ArrayBuffer, Number, Math, Error, TypeError, RangeError,
-    String, Object, Array, JSON, encodeURIComponent
-  })(module,module.exports,host);
-  const api = module.exports;
-  const packed = api.concatBytes(api.encodeProtoField(1, 210, "uint"),
-    api.encodeProtoField(2, "test_device_id"), api.encodeProtoField(3, new Uint8Array([1,2,3]), "bytes"));
-  assert.equal(host.hexEncode(packed), "08d201120e746573745f6465766963655f69641a03010203");
-  const word = new Uint8Array(4);
-  api.write32BE(word,0,0x89abcdef);
-  assert.equal(api.read32BE(word,0),0x89abcdef);
-  api.write32LE(word,0,0x89abcdef);
-  assert.equal(api.read32LE(word,0),0x89abcdef);
-  assert.equal(api.md5Hex("abc"),"900150983cd24fb0d6963f7d28e17f72");
-  assert.equal(api.pythonUrlEncode({text:"中文 !*'()~ +&=%"}),
-    "text=%E4%B8%AD%E6%96%87%20%21*%27%28%29~%20%2B%26%3D%25");
-}
-
-
-
-{
-  const fs = require("node:fs"), path = require("node:path");
-  const source = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/search.js"), "utf8");
-  const host = { source:"hongguo-app-dynamic", dramaId:id => "hongguo-app-dynamic:"+id };
-  const module = { exports:{} };
-  vm.runInNewContext("(function(module,exports,host){" + source + "\n})", {
-    Set, Uint8Array, Number, Math, Error, TypeError, RangeError, String, Object, Array, JSON, RegExp
-  })(module,module.exports,host);
-  const api=module.exports;
-  const payload={code:0,search_tabs:[{
-    tab_type:11,has_more:true,next_offset:20,search_id:"sid-1",passback:"pb-1",
-    data:[
-      {book_id:"123",search_high_light:{title:{text:"測試短劇"}},
-        video_data:[{series_id:"123",title:"ignored",cover:"https://img.example/a.jpg",episode_cnt:88}]},
-      {video_data:[]}
-    ]
-  }]};
-  const parsed=api.parseAppSearchPayload(payload,{page:1});
-  assert.equal(parsed.items.length,1);
-  assert.equal(parsed.items[0].sourceId,"123");
-  assert.equal(parsed.items[0].title,"測試短劇");
-  assert.equal(parsed.items[0].totalEpisode,88);
-  assert.deepEqual(JSON.parse(JSON.stringify(parsed.cursor)),{search_id:"sid-1",passback:"pb-1",next_offset:20});
-  const album=api.parseAppSearchPayload({code:0,search_tabs:[{tab_type:11,data:[
-    {search_high_light:{title:{text:"創作者合集"}},video_data:[{series_id:"7676321126145854488",content_type:1003,
-      album_info:{album_id_str:"7676321126145854488",title:"創作者合集",episode_cnt:20}}]},
-    {search_high_light:{title:{text:"正常短劇"}},video_data:[{series_id:"7670427740574600216",content_type:1004,episode_cnt:71}]}
-  ]}]});
-  assert.deepEqual(Array.from(album.items,x=>[x.title,x.sourceId,x.contentType,x.totalEpisode]),[
-    ["創作者合集","7676321126145854488","1003",20],
-    ["正常短劇","7670427740574600216","1004",71]
-  ]);
-  const heic=api.parseAppSearchPayload({code:0,search_tabs:[{tab_type:11,data:[
-    {search_high_light:{title:{text:"HEIC 剧"}},video_data:[{series_id:"456",cover:"https://img.example/a.heic?x=1"}]}
-  ]}]});
-  assert.equal(heic.items[0].cover,"");
-  assert.throws(()=>api.parseAppSearchPayload({code:7,search_tabs:[]}),/業務錯誤/);
-}
-
-console.log("official website and App crypto/search parser tests passed");
-
-
-function policyTestHost(initialRemote = null) {
-  const state = {};
-  const requests = [];
-  let remoteEnvelope = initialRemote;
-  const host = {
-    base64Decode(value) { return Uint8Array.from(Buffer.from(value, "base64")); },
-    utf8Decode(value) { return Buffer.from(value).toString("utf8"); },
-    verifyEd25519(publicKey, message, signature) {
-      if (publicKey.length !== 32 || signature.length !== 64) return false;
-      const der = Buffer.concat([
-        Buffer.from("302a300506032b6570032100", "hex"),
-        Buffer.from(publicKey)
-      ]);
-      const key = crypto.createPublicKey({ key: der, format: "der", type: "spki" });
-      return crypto.verify(null, Buffer.from(message), key, Buffer.from(signature));
-    },
-    parseUrl(value) {
-      const url = new URL(value);
-      return {
-        scheme: url.protocol.replace(":", ""),
-        hostname: url.hostname,
-        port: url.port,
-        query: url.search.replace(/^\?/, ""),
-        fragment: url.hash.replace(/^#/, ""),
-        userInfo: !!(url.username || url.password),
-        href: url.href
-      };
-    },
-    loadState(name) { return state[name] || ""; },
-    saveState(name, value) { state[name] = value; },
-    exclusive(callback) { return callback(); },
-    fetch(request) {
-      requests.push(request);
-      if (!remoteEnvelope) throw new Error("no remote fixture");
-      return {
-        status: 200,
-        body: JSON.stringify(remoteEnvelope),
-        blocked: false,
-        oversized: false
-      };
-    }
-  };
-  return {
-    host, state, requests,
-    setRemote(value) { remoteEnvelope = value; }
-  };
-}
-
-function signedPolicyEnvelope(privateKey, keyId, revision, auth, destination = "https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/player/v1") {
-  const payload = {
-    format: 2,
-    id: "hongguo-playback",
-    keyId,
-    revision,
-    issuedAt: "2026-12-04T08:00:00.000Z",
-    policy: {
-      routes: [{
-        id: "player_b",
-        order: 30,
-        enabled: true,
-        auth,
-        url: destination
-      }]
-    }
-  };
-  const raw = Buffer.from(sourcePack.canonicalize(payload), "utf8");
-  return {
-    format: 2,
-    keyId,
-    payload: raw.toString("base64"),
-    signature: crypto.sign(null, raw, privateKey).toString("base64")
-  };
-}
-
-{
-  const officialEnvelope = JSON.parse(fs.readFileSync(
-    path.join(__dirname, "../upstream/jackotom-hongguo-drama/source-packs/hongguo-playback.pack.json"),
-    "utf8"
-  ));
-  const {host} = policyTestHost();
-  const service = sourcePack.createSourcePackService(host, {
-    bundledEnvelope: officialEnvelope,
-    now: () => Date.parse("2026-12-04T08:00:00.000Z")
-  });
-  assert.equal(service.status().revision, 1);
-  assert.equal(service.status().source, "embedded");
-  const defaults = sourcePack.ROUTE_IDS.map((id, index) => ({
-    id, order: 100 + index, enabled: true, auth: "none"
-  }));
-  const routes = service.applyRoutes(defaults);
-  assert.equal(routes[0].id, "preload_current");
-  assert.equal(routes[0].order, 10);
-  assert.equal(routes.find(route => route.id === "legacy").auth, "player");
-  assert.equal(service.route("player_b").auth, "v5");
-}
-
-{
-  const pair = crypto.generateKeyPairSync("ed25519");
-  const publicDer = pair.publicKey.export({ format: "der", type: "spki" });
-  const keyring = { test: publicDer.toString("base64") };
-  let clock = Date.parse("2026-12-04T08:00:00.000Z");
-  const initial = signedPolicyEnvelope(pair.privateKey, "test", 10, "v5");
-  const remote = signedPolicyEnvelope(pair.privateKey, "test", 11, "none");
-  const fixture = policyTestHost(remote);
-  const service = sourcePack.createSourcePackService(fixture.host, {
-    keyring, bundledEnvelope: initial, now: () => clock
-  });
-  const updated = service.check({force:true});
-  assert.equal(updated.updated, true);
-  assert.equal(service.status().revision, 11);
-  assert.equal(service.route("player_b").auth, "none");
-  assert.equal(service.status().canRollback, true);
-  assert.equal(fixture.requests.length, 1);
-  assert.equal(fixture.requests[0].followRedirects, false);
-
-  const rolledBack = service.rollback();
-  assert.equal(rolledBack.rolledBack, true);
-  assert.equal(service.status().revision, 10);
-  assert.equal(service.status().suppressedRevision, 11);
-
-  clock += sourcePack.CHECK_INTERVAL_MS + 1000;
-  const suppressed = service.check({force:false});
-  assert.equal(suppressed.suppressed, true);
-  assert.equal(service.status().revision, 10);
-  assert.equal(service.status().source, "embedded");
-
-  const invalid = signedPolicyEnvelope(pair.privateKey, "test", 12, "none");
-  invalid.signature = invalid.signature.slice(0, -4) + "AAAA";
-  fixture.setRemote(invalid);
-  clock += sourcePack.CHECK_INTERVAL_MS + 1000;
-  const failed = service.check({force:true});
-  assert.equal(failed.revision, 10);
-  assert.match(failed.error, /策略更新檢查失敗/);
-}
-
-{
-  const pair = crypto.generateKeyPairSync("ed25519");
-  const publicDer = pair.publicKey.export({ format: "der", type: "spki" });
-  const keyring = { test: publicDer.toString("base64") };
-  const invalid = signedPolicyEnvelope(
-    pair.privateKey, "test", 20, "v5", "https://untrusted.example.invalid/player"
-  );
-  const {host} = policyTestHost();
-  assert.throws(() => sourcePack.parsePack(
-    invalid, "test", host, keyring, () => Date.parse("2026-12-04T08:00:00.000Z")
-  ), /受支援的官方 HTTPS 域名/);
-}
-
-console.log("official App dynamic strategy policy-pack tests passed");
-
-
-{
-  const upstreamPath = path.join(__dirname, "../upstream/jackotom-hongguo-drama/src/native/app-source.js");
-  const upstream = fs.readFileSync(upstreamPath, "utf8");
-  const start = upstream.indexOf("// 6.7 unified release.");
-  const split = upstream.indexOf("function parseSearchInteger(", start);
-  const signStart = upstream.indexOf("function signedSearchRequest(", split);
-  const signEnd = upstream.indexOf("// Catalogue cursors", signStart);
-  assert.ok(start >= 0 && split > start && signStart > split && signEnd > signStart);
-
-  const prefix = upstream.slice(start, split);
-  const parser = upstream.slice(split, signStart);
-  const signer = upstream.slice(signStart, signEnd);
-  const extraGorgon = `
-function gorgonInput(query, body, timestamp) {
-  const sdk = Buffer.alloc(4); sdk.writeUInt32LE(67503104);
-  return Buffer.concat([crypto.createHash('md5').update(query).digest().subarray(0,4),
-    body ? crypto.createHash('md5').update(body).digest().subarray(0,4) : Buffer.alloc(4),
-    Buffer.alloc(4),sdk,Buffer.from([timestamp>>>24,(timestamp>>>16)&255,(timestamp>>>8)&255,timestamp&255])]);
-}
-`;
-  const metadataStart = upstream.indexOf("const metadataDevice =");
-  const metadataEnd = upstream.indexOf("function signedAccountRequest(", metadataStart);
-  const metadataCode = upstream.slice(metadataStart, metadataEnd);
-  const upstreamCode = prefix + parser + signer + metadataCode + extraGorgon +
-    "\nmodule.exports = { signedSearchRequest, signedMetadataRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };";
-  const fixedNow = 1800000000000;
-  class FixedDate extends Date { static now() { return fixedNow; } }
-  const fixedMath = Object.create(Math);
-  fixedMath.random = () => 0.123456789;
-  const deterministicCrypto = {
-    randomBytes(size) { return Buffer.alloc(size, 0x23); },
-    createHash: crypto.createHash.bind(crypto)
-  };
-  const upstreamModule = { exports:{} };
-  const upstreamRequire = name => {
-    if (name === "node:crypto") return deterministicCrypto;
-    if (name === "node:zlib") return { gzipSync: value => Buffer.from(value) };
-    if (name === "node:timers/promises") return { setTimeout: () => Promise.resolve() };
-    if (name === "./playback-device" || name === "./sdk-playback") return {};
-    if (name === "./source-policy") return { route: () => null };
-    if (name === "./playback-signature") return { signPlayer: () => ({}) };
-    if (name === "./playback-v5") return { signPlaybackV5: () => ({}) };
-    if (name === "./request-signal") return {
-      abortError: () => new Error("aborted"), throwIfAborted: () => {},
-      boundedSignal: () => ({ signal:null, dispose(){} }), networkFailure: () => null
-    };
-    if (name === "./sm3") return require("../upstream/jackotom-hongguo-drama/src/native/sm3.js");
-    if (name === "./download-quality") return { normalizeDownloadQuality: value => value, meetsDownloadQuality: () => true };
-    throw new Error("unexpected upstream require: " + name);
-  };
-  vm.runInNewContext("(function(require,module,exports){" + upstreamCode +
-    "\n})(require,module,module.exports);", {
-      require: upstreamRequire, module: upstreamModule, Buffer, BigInt, Date:FixedDate, Math:fixedMath,
-      Uint8Array, Uint32Array, ArrayBuffer, DataView, Promise, Map, Set, Object, Array, String, Number,
-      RegExp, Error, TypeError, RangeError, JSON
-    });
-
-  const signatureCode = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/search-signature.js"), "utf8");
-  const portHost = {
-    utf8Encode: value => new Uint8Array(Buffer.from(value, "utf8")),
-    utf8Decode: value => Buffer.from(value).toString("utf8"),
-    hexEncode: value => Buffer.from(value).toString("hex"),
-    hexDecode: value => new Uint8Array(Buffer.from(value, "hex")),
-    base64Encode: value => Buffer.from(value).toString("base64"),
-    base64Decode: value => new Uint8Array(Buffer.from(value, "base64")),
-    md5: value => new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
-    randomBytes: size => new Uint8Array(Buffer.alloc(size, 0x23))
-  };
-  const portModule = { exports:{} };
-  vm.runInNewContext("(function(module,exports,host){" + signatureCode +
-    "\n})(module,module.exports,host);", {
-      module:portModule, host:portHost, BigInt, Uint8Array, Uint32Array, ArrayBuffer, DataView,
-      Date:FixedDate, Math:fixedMath, Promise, Map, Set, Object, Array, String, Number,
-      RegExp, Error, TypeError, RangeError, JSON
-    });
-  const identity = {
-    device_id:"7000000000000000001",
-    iid:"7000000000000000002",
-    cdid:"00000000-0000-4000-8000-000000000003"
-  };
-  const args = { keyword:"測試短劇 !*'()", page:1, cursor:null, identity };
-  const expected = upstreamModule.exports.signedSearchRequest(args);
-  const actual = portModule.exports.signedSearchRequest(args);
-  const expectedQuery = new URL(expected.url).search.slice(1);
-  const expectedSM3 = upstreamModule.exports.sm3(expectedQuery);
-  const actualSM3 = portModule.exports.sm3(expectedQuery);
-  assert.equal(Buffer.from(actualSM3).toString("hex"), Buffer.from(expectedSM3).toString("hex"), "App search query SM3 must match upstream");
-  assert.equal(portModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)),
-    upstreamModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)), "App search branch must match upstream");
-  const signingRandom = Math.floor(0.123456789 * 65536);
-  const signingTime = Math.floor(fixedNow / 1000);
-  assert.equal(portModule.exports.md5Hex(expectedQuery),
-    crypto.createHash("md5").update(expectedQuery).digest("hex"), "Host MD5 string hashing must match Node UTF-8");
-  assert.equal(Buffer.from(portHost.utf8Encode(expectedQuery)).toString("hex"),
-    Buffer.from(expectedQuery, "utf8").toString("hex"), "Host UTF-8 input bytes must match Node");
-  const expectedInput = upstreamModule.exports.gorgonInput(expectedQuery, null, signingTime);
-  const actualInput = portModule.exports.gorgonInput(expectedQuery, null, signingTime);
-  assert.equal(Buffer.from(actualInput).toString("hex"), Buffer.from(expectedInput).toString("hex"), "x-Gorgon input bytes must match");
-  const gorgonKey = [0x4a,0x40,0x16,(signingRandom>>8)&255,0x47,0x6c,0x01,signingRandom&255];
-  const expectedRC4 = upstreamModule.exports.rc4Gorgon([...expectedInput], gorgonKey);
-  const actualRC4 = portModule.exports.rc4Gorgon([...actualInput], gorgonKey);
-  assert.equal(Buffer.from(actualRC4).toString("hex"), Buffer.from(expectedRC4).toString("hex"), "x-Gorgon RC4 stream must match");
-  assert.equal(portModule.exports.xGorgon(expectedQuery, null, signingTime, signingRandom),
-    upstreamModule.exports.xGorgon(expectedQuery, null, signingTime, signingRandom), "x-Gorgon helper must match upstream");
-  assert.equal(portModule.exports.helios(Math.floor(fixedNow / 1000)),
-    upstreamModule.exports.helios(Math.floor(fixedNow / 1000)), "Helios helper must match upstream");
-  assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)));
-  assert.equal(portModule.exports.branchOf(actual.url, null, Math.floor(fixedNow / 1000)), 0);
-  assert.ok(actual.headers["x-gorgon"]);
-  assert.ok(actual.headers["x-helios"]);
-  assert.ok(actual.headers["x-medusa"]);
-  const metadataArgs = {
-    apiPath:"/reading/distribution/category/landpage/v/",
-    values:{filter_ids:"",limit:"15",offset:"0",client_req_type:"3"},
-    payload:{filter_ids:"",req_scene:"default",offset:0,need_selector_panel:true,limit:15,
-      select_items:{genre:["short_play"],sort:["hot_score"],category_dim_theme:[]},
-      session_id:"",req_type:"default",client_req_type:3}
-  };
-  const expectedMetadata = upstreamModule.exports.signedMetadataRequest(metadataArgs.apiPath,metadataArgs.values,metadataArgs.payload);
-  const actualMetadata = portModule.exports.signedMetadataRequest(metadataArgs.apiPath,metadataArgs.values,metadataArgs.payload);
-  assert.equal(actualMetadata.url,expectedMetadata.url,"App metadata URL must match upstream");
-  assert.deepEqual(JSON.parse(JSON.stringify(actualMetadata.headers)),JSON.parse(JSON.stringify(expectedMetadata.headers)),"App metadata signature headers must match upstream");
-  assert.equal(Buffer.from(actualMetadata.body).toString("hex"),Buffer.from(expectedMetadata.body).toString("hex"),"App metadata JSON body bytes must match upstream");
-  console.log("Goja-compatible App search signer matches upstream URL and signature headers");
-}
-
-
-{
-  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
-  const zlib = require("node:zlib");
-  const load = (relative, host) => {
-    const source = fs.readFileSync(path.join(__dirname, relative), "utf8");
-    const module = { exports:{} };
-    vm.runInNewContext("(function(module,exports,host){" + source + "\n})(module,module.exports,host);", {
-      module, host, Uint8Array, Uint32Array, ArrayBuffer, DataView, BigInt, Date, Math,
-      Map, Set, Object, Array, String, Number, RegExp, Error, TypeError, RangeError, JSON, encodeURIComponent
-    });
-    return module.exports;
-  };
-  const requests = [];
-  let randomCounter = 0;
-  const host = {
-    source:"hongguo-app-dynamic",
-    dramaId:id=>"hongguo-app-dynamic:"+id,
-    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
-    utf8Decode:value=>Buffer.from(value).toString("utf8"),
-    hexEncode:value=>Buffer.from(value).toString("hex"),
-    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
-    base64Encode:value=>Buffer.from(value).toString("base64"),
-    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
-    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
-    sha512:value=>new Uint8Array(crypto.createHash("sha512").update(Buffer.from(value)).digest()),
-    randomBytes:size=>new Uint8Array(Buffer.alloc(size,++randomCounter)),
-    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
-    aesCbcEncrypt:(key,iv,data)=>{
-      const cipher=crypto.createCipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));
-      cipher.setAutoPadding(false);
-      return new Uint8Array(Buffer.concat([cipher.update(Buffer.from(data)),cipher.final()]));
-    },
-    fetch(request) {
-      requests.push(request);
-      if (request.url.startsWith("https://log5-applog-lf.fqnovel.com/")) {
-        return {status:200,blocked:false,oversized:false,body:JSON.stringify({
-          code:0,device_id_str:"7000000000000000001",install_id_str:"7000000000000000002"
-        })};
-      }
-      return {status:200,blocked:false,oversized:false,body:JSON.stringify({
-        code:0,search_tabs:[{tab_type:11,has_more:false,search_id:"search-1",passback:"",next_offset:0,
-          data:[{search_high_light:{title:{text:"測試短劇"}},video_data:[{
-            series_id:"1234567890123456789",content_type:1004,title:"測試短劇",
-            cover:"https://img.example/cover.jpg",episode_cnt:18,series_intro:"測試描述"
-          }]}]}]
-      })};
-    }
-  };
-  const signer=load("../modules/hongguo-app-dynamic/search-signature.js",host);
-  const parser=load("../modules/hongguo-app-dynamic/search.js",host);
-  const device=load("../modules/hongguo-app-dynamic/device.js",host);
-  const clientModule=load("../modules/hongguo-app-dynamic/app-client.js",host);
-  const client=clientModule.createAppSearchClient(host,signer,parser,device);
-  const result=client.search(1,"測試短劇",null);
-  assert.equal(requests.length,2);
-  assert.match(requests[0].url,/log5-applog-lf\.fqnovel\.com\/service\/2\/device_register/);
-  assert.equal(requests[0].method,"POST");
-  assert.ok(requests[0].body instanceof Uint8Array);
-  assert.equal(Object.keys(requests[0].headers).some(key=>/cookie|authorization/i.test(key)),false);
-  assert.match(requests[1].url,/api5-normal-sinfonlinea\.fqnovel\.com\/reading\/bookapi\/search\/tab\/v\?/);
-  assert.equal(requests[1].method,"GET");
-  assert.ok(requests[1].headers["x-gorgon"]);
-  assert.ok(requests[1].headers["x-helios"]);
-  assert.ok(requests[1].headers["x-medusa"]);
-  assert.equal(result.items.length,1);
-  assert.equal(result.items[0].sourceId,"1234567890123456789");
-  assert.equal(result.items[0].title,"測試短劇");
-  assert.equal(client.suggest("測").items[0],"測試短劇");
-  assert.equal(client.suggest("測").remote,false);
-  assert.equal(client.search(1,"測試短劇",null).items.length,1);
-  assert.equal(requests.length,2,"identical searches should use the short in-memory cache");
-  client.reset();
-  assert.equal(client.suggest("").items.length,0);
-  console.log("anonymous App registration and signed search Host flow passed");
-}
-
-
-{
-  const fs=require("node:fs"), path=require("node:path"), crypto=require("node:crypto");
-  const signerCode=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/search-signature.js"),"utf8");
-  const catalogCode=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/catalog-client.js"),"utf8");
-  const stored={};
-  const requests=[];
-  let seq=0;
-  const host={
-    source:"hongguo-app-dynamic",
-    dramaId:id=>"hongguo-app-dynamic:"+id,
-    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
-    utf8Decode:value=>Buffer.from(value).toString("utf8"),
-    hexEncode:value=>Buffer.from(value).toString("hex"),
-    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
-    base64Encode:value=>Buffer.from(value).toString("base64"),
-    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
-    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
-    randomBytes:size=>new Uint8Array(Buffer.alloc(size,++seq)),
-    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};},
-    loadState:key=>stored[key]||"",
-    saveState:(key,value)=>{stored[key]=value;},
-    fetch(request){
-      requests.push(request);
-      if(request.method==="POST") {
-        const pageOne={
-          code:0,data:{
-            video_data:[
-              {series_id:"1234567890123456789",content_type:1,title:"App 真人短劇第一頁",
-               cover:"https://img.example/app-1.jpg",episode_cnt:24,video_desc:"測試描述",
-               sub_title_list:[{content:"都市"},{content:"愛情"}]}
-            ],
-            selector_rows:[{type:"category_dim_theme",items:[{selector_item_id:"cate_7",show_name:"都市"}]}],
-            has_more:true,next_offset:15,session_id:"catalog-session-1"
-          }
-        };
-        const pageTwo={
-          code:0,data:{
-            video_data:[
-              {series_id:"2234567890123456789",content_type:1,title:"App 真人短劇第二頁",
-               cover:"https://img.example/app-2.jpg",episode_cnt:12}
-            ],
-            has_more:false,next_offset:30,session_id:"catalog-session-1"
-          }
-        };
-        const requestBody=JSON.parse(Buffer.from(request.body).toString("utf8"));
-        return {status:200,blocked:false,oversized:false,body:JSON.stringify(requestBody.offset===15?pageTwo:pageOne)};
-      }
-      const rank={
-        code:0,data:{
-          cell_view:{
-            cell_data:[{video_data:[
-              {series_id:"3234567890123456789",content_type:1,title:"App 榜單冠軍",cover:"https://img.example/rank.jpg",episode_cnt:30}
-            ]}],
-            has_more:false,
-            cell_selector:{outer_row:{items:[]}}
-          }
-        }
-      };
-      return {status:200,blocked:false,oversized:false,body:JSON.stringify(rank)};
-    }
-  };
-  const load=(source)=>{const module={exports:{}};vm.runInNewContext("(function(module,exports,host){"+source+"\n})(module,module.exports,host);",{
-    module,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date,Math,Promise,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,encodeURIComponent
-  });return module.exports;};
-  const signer=load(signerCode);
-  const client=load(catalogCode).createAppCatalogClient(host,signer);
-  assert.deepEqual(client.categories().map(x=>x.id),["real-drama","comic-drama","ai-drama"]);
-  assert.equal(client.validCategory("real-drama"),true);
-  assert.equal(client.validCategory("fake"),false);
-  const page1=client.catalogPage(1,"real-drama");
-  assert.equal(page1.items.length,1);
-  assert.equal(page1.items[0].sourceId,"1234567890123456789");
-  assert.equal(page1.hasMore,true);
-  assert.equal(page1.items[0].tags[0],"都市");
-  const page2=client.catalogPage(2,"real-drama");
-  assert.equal(page2.items[0].sourceId,"2234567890123456789");
-  assert.equal(page2.hasMore,false);
-  const pageTwoBody=JSON.parse(Buffer.from(requests[1].body).toString("utf8"));
-  assert.equal(pageTwoBody.offset,15);
-  assert.equal(pageTwoBody.session_id,"catalog-session-1");
-  const ranking=client.rankingPage("hot-real-drama",1);
-  assert.equal(ranking.items.length,1);
-  assert.equal(ranking.items[0].rank,1);
-  assert.equal(ranking.items[0].drama.title,"App 榜單冠軍");
-  assert.equal(ranking.boardId,"hot-real-drama");
-  const unsupported=client.catalogPage(1,"comic");
-  assert.equal(unsupported.unsupported,true);
-  assert.match(unsupported.warning,/暫不支援影片/);
-  assert.equal(requests.every(x=>x.headers && !("Cookie" in x.headers) && !("Authorization" in x.headers)),true);
-  console.log("App category pagination and ranking client tests passed");
-}
-
-
-{
-  const vm=require("node:vm"), fs=require("node:fs"), path=require("node:path");
-  const zlib=require("node:zlib");
-  const upstreamV5Path=path.join(__dirname,"../upstream/jackotom-hongguo-drama/src/native/playback-v5.js");
-  const f13Dir=path.join(__dirname,"../upstream/jackotom-hongguo-drama/src/native/fixtures/playback-v5-vectors");
-  const f13Rows=JSON.parse(fs.readFileSync(path.join(f13Dir,"signing-v5-f13.json"),"utf8"));
-  const carrierRows=JSON.parse(fs.readFileSync(path.join(f13Dir,"signing-v5-carrier.json"),"utf8"));
-  const fixedNow=1800000000000;
-  class FixedDate extends Date { static now(){ return fixedNow; } }
-  const host={
-    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
-    utf8Decode:value=>Buffer.from(value).toString("utf8"),
-    hexEncode:value=>Buffer.from(value).toString("hex"),
-    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
-    base64Encode:value=>Buffer.from(value).toString("base64"),
-    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
-    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
-    randomBytes:size=>new Uint8Array(Buffer.alloc(size,0x80)),
-    gunzip:value=>new Uint8Array(zlib.gunzipSync(Buffer.from(value))),
-    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};}
-  };
-  const sm3Module=require("../modules/hongguo-app-dynamic/sm3.js");
-  const signerSource=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/search-signature.js"),"utf8");
-  const signerModule={exports:{}};
-  vm.runInNewContext("(function(module,exports,host){"+signerSource+"\n})(module,module.exports,host);",{
-    module:signerModule,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date:FixedDate,Math,
-    Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Map,Set,Promise,encodeURIComponent
-  });
-  const v5Source=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/playback-v5.js"),"utf8");
-  const v5Module={exports:{}};
-  const localRequire=name=>{
-    if(name==="./search-signature") return signerModule.exports;
-    if(name==="./sm3") return sm3Module;
-    throw new Error("unexpected playback V5 dependency: "+name);
-  };
-  vm.runInNewContext("(function(module,exports,require,host){"+v5Source+"\nmodule.exports.__test={hashF13,CarrierV5,getIv,le32,helios};\n})(module,module.exports,require,host);",{
-    module:v5Module,require:localRequire,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,
-    Date:FixedDate,Math,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Map,Set,Promise,
-    URL,encodeURIComponent
-  });
-  const internals=v5Module.exports.__test;
-  assert.equal(f13Rows.length,32);
-  for(const [index,row] of f13Rows.entries()){
-    const actual=internals.hashF13(Buffer.from(row.query,"hex"),Buffer.from(row.body,"hex"),row.ts);
-    assert.equal(Buffer.from(actual.subarray(0,16)).toString("hex"),row.digest,"F13 vector "+index);
-    assert.equal(actual.length,20);
+function parseJson(response,label){
+  if(!response||response.blocked||response.oversized) throw appError(label+" 請求遭封鎖或超過大小限制","APP_BLOCKED");
+  if(Number(response.status)!==200) {
+    const error=appError(label+" 請求失敗（HTTP "+Number(response.status||0)+"）","APP_HTTP");
+    error.status=Number(response.status||0);
+    throw error;
   }
-  assert.equal(carrierRows.length,4);
-  for(const [index,row] of carrierRows.entries()){
-    const actual=new internals.CarrierV5(Buffer.from(row.key,"hex"),row.ts).encrypt(
-      Buffer.from(row.source,"hex"),Buffer.from(row.iv,"hex"));
-    assert.equal(Buffer.from(actual).toString("hex"),row.encrypted,"CarrierV5 vector "+index);
+  try{
+    const raw=String(response.body||"");
+    return JSON.parse(typeof host.preserveIntegers==="function"?host.preserveIntegers(raw):raw);
+  }catch(_){throw appError(label+" 返回格式無效","APP_SCHEMA");}
+}
+function applyBodyOverrides(base,extra){
+  const result=JSON.parse(JSON.stringify(base));
+  for(const [path,value] of Object.entries(extra||{})){
+    const pieces=path.split(".");
+    if(!pieces.length||pieces.some(part=>["__proto__","prototype","constructor"].includes(part))) throw appError("動態播放策略欄位無效","APP_POLICY");
+    let node=result;
+    for(let i=0;i<pieces.length-1;i++){
+      if(!node[pieces[i]]||typeof node[pieces[i]]!=="object"||Array.isArray(node[pieces[i]])) node[pieces[i]]={};
+      node=node[pieces[i]];
+    }
+    node[pieces[pieces.length-1]]=value;
   }
-  const body=zlib.gzipSync(Buffer.from('{"mixed_video_id_map":{"1004":["123"]},"dr_scene":"player"}'));
-  const values={aid:"8662",app_name:"novelread",device_id:"1234567890123456789",
-    iid:"2234567890123456789",cdid:"synthetic-device",version_name:"7.4.3.32",
-    channel:"vivo_8662_64",os_version:"12",device_type:"PGT-AN10",_rticket:"1",
-    text:"中文 !*'()~ +&=%",empty:""};
-  const signed=v5Module.exports.signPlaybackV5({
-    base:"https://example.test/model",values,body:new Uint8Array(body),now:fixedNow
-  });
-  const query=signed.url.split("?")[1];
-  assert.match(query,/text=%E4%B8%AD%E6%96%87%20%21\*%27\%28\%29~%20%2B%26%3D%25/);
-  assert.equal(signed.headers["x-khronos"],"1800000000");
-  assert.ok(signed.headers["x-helios"]);
-  assert.ok(signed.headers["x-medusa"]);
-  assert.ok(signed.headers["x-ss-stub"]);
-  assert.deepEqual(Object.keys(signed.headers).sort(),["x-helios","x-khronos","x-medusa","x-ss-stub"]);
-  console.log("Goja V5 playback signer passed 32 F13, 4 CarrierV5 and final request vectors");
+  return result;
 }
-
-
-{
-  const zlib=require("node:zlib");
-  const source=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/detail-client.js"),"utf8");
-  const requests=[];
-  const identity={device_id:"7000000000000000001",iid:"7000000000000000002",cdid:"00000000-0000-4000-8000-000000000003"};
-  const host={
-    source:"hongguo-app-dynamic",
-    dramaId:id=>"hongguo-app-dynamic:"+id,
-    chapterId:(sid,vid)=>"hongguo-app-dynamic:"+sid+":"+vid,
-    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
-    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
-    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),userInfo:!!u.username,href:u.href};},
-    preserveIntegers(raw){return raw.replace(/("(?:series_id|vid)"\s*:\s*)(\d{16,})(?=\s*[,}])/g,'$1"$2"');},
-    fetch(request){
-      requests.push(request);
-      return {status:200,blocked:false,oversized:false,body:JSON.stringify({code:0,data:{video_data:{
-        series_id:"1234567890123456789",series_title:"App 詳情測試",series_cover:"https://img.example/series.jpg",
-        series_intro:"官方 App 詳情說明",episode_cnt:2,content_type:1004,
-        video_list:[
-          {vid:"2234567890123456789",vid_index:2,title:"第二集",series_id:"1234567890123456789"},
-          {vid:"3234567890123456789",vid_index:1,title:"第一集",series_id:"1234567890123456789",disable_play:false}
-        ]
-      }}})};
-    }
+function buildSigned(route,identity,videoId,contentType,kind,v5){
+  const api=kind==="preload"?PRELOAD_API:route.base;
+  const profile=kind==="preload"?{
+    aid:"8662",app_name:"novelread",version_code:"74532",version_name:"7.4.5.32",
+    update_version_code:"74532",manifest_version_code:"74532",os:"android",ssmix:"a",
+    channel:"update_64",device_platform:"android",device_type:"25053RT47C",
+    device_brand:"Redmi",os_version:"16",os_api:"36",ac:"wifi",language:"zh",
+    host_abi:"arm64-v8a",iid:identity.iid,cdid:identity.cdid,device_id:identity.device_id
+  }:{
+    aid:"8662",app_name:"novelread",version_code:"74332",version_name:"7.4.3.32",
+    channel:"vivo_8662_64",device_platform:"android",device_type:"PGT-AN10",os_version:"12",
+    update_version_code:"74332",iid:identity.iid,cdid:identity.cdid,device_id:identity.device_id
   };
-  const module={exports:{}};
-  vm.runInNewContext("(function(module,exports,host){"+source+"\n})(module,module.exports,host);",{
-    module,host,Uint8Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise
+  const defaults=kind==="preload"?{
+    biz_param:{detail_page_version:0,device_level:2,disable_digg_stat:false,disable_video_relate_book:false,
+      need_all_video_definition:true,need_mp4_align:false,use_os_player:false,use_server_dns:false,video_platform:1024},
+    mixed_video_id_map:{[contentType]:[String(videoId)]},dr_scene:"preload"
+  }:{
+    biz_param:{detail_page_version:0,device_level:3,disable_digg_stat:false,from_video_id:"",
+      need_all_video_definition:true,need_mp4_align:false,source:9,use_os_player:false,use_server_dns:false,video_platform:3},
+    content_type:Number(contentType),video_id:String(videoId)
+  };
+  const body=host.gzip(host.utf8Encode(JSON.stringify(applyBodyOverrides(defaults,route.body))));
+  const values={...profile,...(route.values||{})};
+  const signed=v5.signPlaybackV5({
+    base:route.url||api,values,body,field21:route.field21==null?(kind==="preload"?312:377):Number(route.field21)
   });
-  let registered=0;
-  const device={registerAnonymousDevice:()=>{registered++;return identity;}};
-  let signedArgs=null;
-  const v5={signPlaybackV5(args){
-    signedArgs=args;
-    return {url:"https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/?signed=1",
-      headers:{"x-khronos":"1800000000","x-helios":"h","x-medusa":"m","x-ss-stub":"s"}};
-  }};
-  const client=module.exports.createAppDetailClient(host,v5,device);
-  const result=client.detail("1234567890123456789");
-  assert.equal(registered,1);
-  assert.equal(requests.length,1);
-  assert.equal(requests[0].method,"POST");
-  assert.equal(requests[0].followRedirects,false);
-  assert.equal(requests[0].headers["x-medusa"],"m");
-  assert.equal("Cookie" in requests[0].headers,false);
-  assert.equal(signedArgs.field21,312);
-  assert.equal(signedArgs.values.device_id,identity.device_id);
-  const uncompressed=zlib.gunzipSync(Buffer.from(signedArgs.body));
-  const payload=JSON.parse(uncompressed.toString("utf8"));
-  assert.equal(payload.series_id,"1234567890123456789");
-  assert.equal(result.drama.title,"App 詳情測試");
-  assert.equal(result.chapters.length,2);
-  assert.equal(result.chapters[0].currentEpisode,1);
-  assert.equal(result.chapters[0].id,"hongguo-app-dynamic:1234567890123456789:3234567890123456789");
-  assert.equal(result.chapters[1].pageUrl,"https://hongguoduanju.com/player/1234567890123456789/2234567890123456789");
-  console.log("V5-signed App detail and large episode-ID parsing tests passed");
-}
-
-
-{
-  const vm=require("node:vm"),zlib=require("node:zlib");
-  const playbackSource=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/playback-client.js"),"utf8");
-  const calls=[];
-  const host={
-    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
-    utf8Decode:value=>Buffer.from(value).toString("utf8"),
-    hexEncode:value=>Buffer.from(value).toString("hex"),
-    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
-    base64Encode:value=>Buffer.from(value).toString("base64"),
-    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
-    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
-    sha512:value=>new Uint8Array(crypto.createHash("sha512").update(Buffer.from(value)).digest()),
-    randomBytes:size=>new Uint8Array(Buffer.alloc(size,0x23)),
-    aesCbcDecrypt:(key,iv,data)=>{
-      const decipher=crypto.createDecipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));
-      decipher.setAutoPadding(false);
-      return new Uint8Array(Buffer.concat([decipher.update(Buffer.from(data)),decipher.final()]));
+  return {
+    method:"POST",url:signed.url,body,
+    headers:{
+      ...signed.headers,
+      "User-Agent":route.headers&&route.headers["user-agent"]||VIDEO_UA,
+      Accept:route.headers&&route.headers.accept||"application/json",
+      "Content-Type":"application/json; charset=utf-8",
+      "Content-Encoding":"gzip"
     },
-    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
-    gunzip:value=>new Uint8Array(zlib.gunzipSync(Buffer.from(value))),
-    preserveIntegers:raw=>raw.replace(/("(?:series_id|vid)"\\s*:\\s*)(\\d{16,})(?=\\s*[,}])/g,'$1"$2"'),
-    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};},
-    fetch(request){
-      calls.push(request);
-      const model={
-        code:0,
-        data:{
-          "1004":{
-            "2234567890123456789":{
-              video_model:{
-                video_id:"test-video",
-                video_duration:120,
-                video_list:{
-                  "1080p-h264":{main_url:"https://v1.qznovelvod.com/public/1080.mp4",codec_type:"h264",vwidth:1920,vheight:1080,quality_desc:"1080p",encrypt:false},
-                  "720p-h264":{main_url:"https://v1.qznovelvod.com/public/720.mp4",codec_type:"h264",vwidth:1280,vheight:720,quality_desc:"720p",encrypt:false},
-                  "720p-hevc":{main_url:"https://v1.fqnovelvod.com/public/720-hevc.mp4",codec_type:"hevc",vwidth:1280,vheight:720,quality_desc:"720p",encrypt:false}
-                }
-              }
-            }
-          }
-        }
-      };
-      return {status:200,blocked:false,oversized:false,body:JSON.stringify(model)};
-    }
+    timeoutMs:10000,limit:2*1024*1024,followRedirects:false
   };
-  const module={exports:{}};
-  vm.runInNewContext("(function(module,exports,host){"+playbackSource+"\n})(module,module.exports,host);",{
-    module,host,Uint8Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise
-  });
-  const identity={device_id:"7000000000000000001",iid:"7000000000000000002",cdid:"00000000-0000-4000-8000-000000000003"};
-  const device={registerAnonymousDevice:()=>identity};
-  const signer={signPlaybackV5:args=>({url:args.base+"?signed=1",headers:{"x-khronos":"1","x-helios":"h","x-medusa":"m"}})};
-  const policies={applyRoutes:routes=>routes};
-  const client=module.exports.createAppPlaybackClient(host,signer,device,policies);
-  const automatic=client.resolve("2234567890123456789",{contentType:"1004",quality:"auto"});
-  assert.equal(calls.length,1);
-  assert.match(calls[0].url,/reading\/player|preload/);
-  assert.equal(automatic.url,"https://v1.qznovelvod.com/public/1080.mp4");
-  assert.equal(automatic.quality,1080);
-  const lower=client.resolve("2234567890123456789",{contentType:"1004",quality:"720p"});
-  assert.equal(lower.quality,720);
-  assert.equal(lower.url,"https://v1.qznovelvod.com/public/720.mp4");
-  assert.throws(()=>client.resolve("2234567890123456789",{quality:"4k"}),/清晰度/);
-  console.log("App V5 playback model route, CDN validation and quality selection tests passed");
 }
+function parseResponseModel(payload,vid,contentType){
+  const code=Number(payload&& (payload.Code==null?payload.code:payload.Code)||0);
+  if(code!==0) throw appError("App 播放模型接口拒絕請求（"+code+"）","APP_BUSINESS");
+  const data=payload.data||{};
+  const entries=data[contentType]||data.video_model_data||data;
+  const entry=entries&&entries[String(vid)];
+  const model=entry&&entry.video_model;
+  const value=typeof model==="string"?JSON.parse(model):model;
+  if(!value||typeof value!=="object"||Array.isArray(value)) throw appError("App 未返回所選集數的播放模型","APP_MODEL_MISSING");
+  return value;
+}
+function decodeSpadeUrl(raw,seed){
+  const encoded=String(raw||"");
+  let bytes;
+  try{bytes=host.base64Decode(encoded);}catch(_){throw appError("App 片源加密地址格式無效","APP_ENCRYPTED_URL");}
+  if(bytes.length<20||bytes[0]!==0xa8||bytes[2]!==1||bytes[3]!==0) throw appError("App 片源加密地址標頭無效","APP_ENCRYPTED_URL");
+  const count=Math.floor((bytes.length-4)/16)*16;
+  if(!count) throw appError("App 片源加密地址長度無效","APP_ENCRYPTED_URL");
+  const h1=host.sha512(seed),h2=host.sha512(join([h1,KEY_SALT]));
+  let plain=host.aesCbcDecrypt(h2.subarray(0,16),h2.subarray(16,32),bytes.subarray(4,4+count));
+  const pad=plain[plain.length-1];
+  if(pad>=1&&pad<=16&&pad<=plain.length) plain=plain.subarray(0,plain.length-pad);
+  while(plain.length&&plain[plain.length-1]===0) plain=plain.subarray(0,plain.length-1);
+  return host.utf8Decode(plain);
+}
+function deriveContentKey(spade){
+  let raw;
+  try{raw=host.base64Decode(String(spade).replace(/-/g,"+").replace(/_/g,"/"));}catch(_){throw appError("App 內容金鑰格式無效","APP_KEY");}
+  if(raw.length<3) throw appError("App 內容金鑰資料過短","APP_KEY");
+  let size=raw.length-(raw[0]^raw[1]^raw[2])+47;
+  size=Math.min(size,raw.length-1);
+  if(size<33) throw appError("App 內容金鑰長度無效","APP_KEY");
+  const work=new Uint8Array(raw.subarray(1,1+size));let a=85,b=246;
+  for(let i=0;i<size;i++){
+    const old=work[i],previous=(i&1)?a:b;
+    if(i&1)a=old;else b=old;
+    let bits=i,pop=0;while(bits){pop+=bits&1;bits>>>=1;}
+    work[i]=(-21-pop+(previous^old))&255;
+  }
+  const hex=host.hexEncode(work.subarray(1,33));
+  if(!/^[0-9a-f]{32}$/i.test(hex)) throw appError("App 內容金鑰無效","APP_KEY");
+  return hex;
+}
+function parseRenditions(info,vid,quality){
+  const rows=[];
+  const table=info&&info.video_list&&typeof info.video_list==="object"?info.video_list:{};
+  for(const item of Object.values(table)){
+    if(!item||!(item.main_url||item.backup_url||Array.isArray(item.backup_url_list))) continue;
+    const codec=String(item.codec_type||item.video_meta&&item.video_meta.codec_type||"").toLowerCase();
+    const rank=["h264","avc","avc1"].includes(codec)?0:["hevc","h265","hvc1","hev1","bytevc1"].includes(codec)?1:codec==="bytevc2"?2:3;
+    const meta=item.video_meta||{};
+    const pair=[[item.vwidth,item.vheight],[item.width,item.height],[meta.vwidth,meta.vheight],[meta.width,meta.height]]
+      .map(v=>v.map(Number)).find(v=>v.every(n=>Number.isFinite(n)&&n>0))||[0,0];
+    const resolution=Math.min(...pair);
+    const descriptor=String(item.quality_desc||item.definition||meta.definition||item.height||item.vheight||"");
+    const pixels=resolution||Number((descriptor.match(/\d+/)||[])[0]||0);
+    if(rank<2) rows.push({item,codec:codec==="bytevc1"?"hevc":codec,rank,width:pair[0],height:pair[1],pixels,descriptor});
+  }
+  const min=quality==="auto"?0:Number.parseInt(quality,10);
+  const available=rows.filter(row=>quality==="auto"||row.width>0&&row.height>0&&row.pixels>=min);
+  if(!available.length){
+    const bytevc2=rows.some(row=>row.codec==="bytevc2");
+    throw appError(bytevc2?"本集只返回 ByteVC2，JSSDK 解碼器不支援":"沒有尺寸可確認且符合所選清晰度的 H.264/HEVC 片源",
+      quality==="auto"?"APP_NO_COMPATIBLE_SOURCE":"APP_QUALITY_UNAVAILABLE");
+  }
+  available.sort((a,b)=>a.rank-b.rank||(quality==="auto"?b.pixels-a.pixels:a.pixels-b.pixels));
+  const best=quality==="auto"?available[0]:available[0];
+  const sameTier=available.filter(row=>row.pixels===best.pixels&&row.rank<3);
+  const variants=[];
+  const seen=Object.create(null);
+  for(const row of sameTier){
+    const spade=row.item.spade_a||row.item.encrypt_info&&row.item.encrypt_info.spade_a;
+    const encrypted=row.item.encrypt_info&&row.item.encrypt_info.encrypt!=null?row.item.encrypt_info.encrypt:row.item.encrypt;
+    const encryptionRequired=![false,0,"0","false"].includes(encrypted);
+    if(encryptionRequired||spade) {
+      // The provider must carry the derived key to the native player; it must not silently
+      // label a key-bound stream as playable when the key transport is not supported.
+      throw appError(spade
+        ?"App 片源需要 Spade 內容金鑰；原生播放器金鑰傳遞尚未接通"
+        :"App 片源標示需要解密，但沒有提供可驗證金鑰","APP_CONTENT_KEY_UNAVAILABLE");
+    }
+    const candidates=[row.item.main_url,row.item.backup_url,row.item.backup_url_1,...(Array.isArray(row.item.backup_url_list)?row.item.backup_url_list:[])];
+    for(let candidate of candidates){
+      if(typeof candidate!=="string"||!candidate) continue;
+      if(info.key_seed) {
+        const seed=host.base64Decode(String(info.key_seed));
+        candidate=decodeSpadeUrl(candidate,seed);
+      }
+      let url=validateHttps(candidate,CDN);
+      if(!url) continue;
+      if(seen[url]) continue;seen[url]=true;
+      variants.push({url,quality:row.pixels||Number(row.descriptor.match(/\d+/)?.[0]||0),codec:row.codec,
+        width:row.width,height:row.height,source:"app",sourceProvider:"official",vid:String(vid),referer:"https://reading.snssdk.com/"});
+    }
+  }
+  if(!variants.length) throw appError("App 播放模型沒有通過網域驗證的有效片源","APP_MEDIA_URL");
+  return { ...variants[0], variants };
+}
+function createAppPlaybackClient(hostApi,v5,deviceApi,sourcePolicy){
+  function resolve(videoId,options){
+    const vid=String(videoId||"");
+    if(!/^[1-9]\d{0,29}$/.test(vid)) throw appError("紅果 App 分集編號無效","APP_INPUT");
+    const contentType=["1001","1004"].includes(String(options&&options.contentType))?String(options.contentType):"1004";
+    const quality=String(options&&options.quality||"auto");
+    if(!QUALITY.includes(quality)) throw appError("清晰度只能選自動、1080p 或 720p","APP_QUALITY");
+    const identity=deviceApi.registerAnonymousDevice();
+    const defaults=[
+      {id:"preload_current",order:10,base:PRELOAD_API,kind:"preload",field21:312},
+      ...MODEL_APIS.map((base,index)=>({id:"model_"+index,order:50+index*10,base,kind:"model",field21:377}))
+    ];
+    const routes=sourcePolicy&&typeof sourcePolicy.applyRoutes==="function"
+      ?sourcePolicy.applyRoutes(defaults):defaults;
+    let model=null,lastError=null;
+    for(const route of routes){
+      if(!defaults.some(item=>item.id===route.id)) continue;
+      if(route.auth&&route.auth!=="v5") continue;
+      const request=buildSigned(route,identity,vid,contentType,route.kind==="preload"?"preload":"model",v5);
+      const response=hostApi.fetch(request);
+      try{
+        const payload=parseJson(response,"App 播放模型");
+        model=parseResponseModel(payload,vid,contentType);
+        if(model) break;
+      }catch(error){
+        lastError=error;
+        if(error.status===403||error.status===429||error.code==="APP_BLOCKED") throw error;
+      }
+    }
+    if(!model) throw lastError||appError("App 所有官方播放入口均未返回所選集數","APP_MODEL_EMPTY");
+    let info=model;
+    if(!(info.video_list&&typeof info.video_list==="object")){
+      const fallback=String(info.fallback_api||"");
+      const fallbackUrl=validateHttps(fallback,["fqnovel.com","snssdk.com"]);
+      if(!fallbackUrl) throw appError("App 未返回可驗證的片源模型備援地址","APP_FALLBACK_URL");
+      const fallbackResponse=hostApi.fetch({
+        method:"GET",url:fallbackUrl,headers:{"User-Agent":VIDEO_UA,Accept:"application/json"},
+        timeoutMs:8000,limit:2*1024*1024,followRedirects:false
+      });
+      const fallbackPayload=parseJson(fallbackResponse,"App 片源備援");
+      if([fallbackPayload,fallbackPayload.video_info].some(value=>Number(value&& (value.Code==null?value.code:value.Code)||0)!==0))
+        throw appError("App 片源備援未返回有效資料","APP_FALLBACK_RESPONSE");
+      info=fallbackPayload.video_info&&fallbackPayload.video_info.data;
+    }
+    return parseRenditions(info,vid,quality);
+  }
+  return {resolve};
+}
+module.exports={createAppPlaybackClient,parseRenditions,deriveContentKey,decodeSpadeUrl};

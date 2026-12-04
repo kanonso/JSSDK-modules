@@ -242,6 +242,10 @@ function createAppCatalogClient(hostApi, signer) {
       hasMore:!!result.hasMore,totalPages:0,updatedText:"",fetchedAt:new Date().toISOString()
     };
   }
-  return {validCategory,categories,rankingBoards,catalogPage,rankingPage};
+  function reset() {
+    for (const key of Object.keys(sessions)) delete sessions[key];
+    try { if (typeof hostApi.saveState === "function") hostApi.saveState("hongguo-app-catalog-v1", ""); } catch (_) {}
+  }
+  return {validCategory,categories,rankingBoards,catalogPage,rankingPage,reset};
 }
 module.exports = { createAppCatalogClient };

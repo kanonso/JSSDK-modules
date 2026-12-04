@@ -4,16 +4,15 @@
 // Public wire constants, no captured sessions, SDK, VM or PolyForm implementation.
 'use strict';
 
-const { HGBytes, hostCrypto: crypto } = require('./search-signature');
-const { sm3 } = require('./sm3');
-const Buffer = HGBytes;
+const { HGBytes, hostCrypto: crypto } = moduleLoad('./search-signature');
+const { sm3 } = moduleLoad('./sm3');
 const gunzipSync = data => HGBytes.from(host.gunzip(data));
 
 const PROCESS_NONCE = crypto.randomBytes(18).toString('base64url');
 const PROCESS_STARTED = Date.now();
-const MAGIC = Buffer.from('2d4b4fca49750d433fb5ae2c226dcc56', 'hex');
-const SIGN_KEY = Buffer.from('b23c2a470a20d105dc3f8c4438f8272ed46d6c89ffdcdedd5108698d26e9489d', 'hex');
-const SBOX = Buffer.from('53290fe9e51f316f90f74a7e034d367784ab49237cd0135cdc632c322fd3be0e2624a417ecd9151a7ff64f60730a87f9445ec6ada2f865d22b696c4188f24c0df37b75510b939f6bc2fe6883e68bc8c722181ba0bdb08c9871b50c9a16b46eea8eed20ba4b8a14e0fcf1468dbbef05a93e5a9d7dcf06898635c1fd99f5de287a80c594daaab19b6279fbd75070cb52eb2555c456e39e7839853874e2f0013ac0b64742d8ca10e4b79c955de8b843ce4ed464a6a72ed508091c92e7b3eedd1e1dd12afac321618fa3d65f9167c982f43d66a53c6a1997585b346dbf9672ff37cdbc073b2dae11453304df00815476b2a13fccdb30b957a8acafe127400248591238922563e36406d37a24100b7902a028044e218453c2a399199c9d13dc40c55ba67e502273850ebdc1a2e2188b8f2d9e3cb909b8c46a2a9f4a6dd93007eafa65b7b3a881aa908cc74f0ad76bbbb58617c37012ca05a469fd44e62eecf1e4272ce860c0ae5eadf99b20d8f0234174006f3f110d7657d01645d4eff8f71471cbfe1cb2f52648727bf3c9de55153e031b4d61757db63dbf7782eeafe9018a8891362fb14759ac32bab03b349aeb5a377c5156be4c8dfbe13a684bda39cf836697c894545fe0f2491acea9fc6252f4ff1e0fe72bd2df6e67a7f635e5bcc6d1a5dd951d89960887a18eb40c785cdb1f80ed42299333ab98cdd67f316cd54346585dccd759fb722789b08807cc0fda293f7e5e1819bb0353517020b31d3d00374952bea2c421e862040a9ec892a05b266b7a0d0cc316f483b81af39715657ffe32ad8de0c13077646035236ee5363e5f900e9a7cf850a81cd9960b6df73317226f99eaa6fff15cec34acb98246639b918ab2851466a7cdfc4ad1b52c2ae95a58d3734e47ddd5b7560193f644ef9c408b7dee39b4d6aabf4de761e3252d4c7ba3843187745d55e6a5db05d42b45caed43c0c5d0b64bfa9d94a4a9d8f2f0e1a108dcfd288fd2bc1fc7bd675412138169cb09249875ba3b68cfb11180afae104fc9789571c6dfce02413886796ae21e3c488cc21b9f423a066c2eabf98e2fdeeb5776e4f5d09a515ba58cbbab3e37b09fd4f6d9244df80512e84cd7956be301cf64f1429d58577cc241f3a2c655144f81aaf95a4e108da894b38970561ae9002619fbbac91fa922ed202bfc62cb08e0de2a7f3631435f8b47c8a3c563b4db4071ce74c46da6fa696a9e282d1e825d663b93bfd56c48dce1884bb10fccea063929f746443fd830a4232e53da21a1f2d1bdfebc3a02c10a1b8ad31d04fd616590d272ac737e98eb33af60528716bee78ec0ee8699031177277d9cff32542c67caf5f44591681335ae0e178f3409a7803db83892dde5b9b7f0c750e24aef077badd678a09b850b84ec1597e4963cb5e675df1c0d6fb618496ecd76c35c798325590c2fb27a5e', 'hex');
+const MAGIC = HGBytes.from('2d4b4fca49750d433fb5ae2c226dcc56', 'hex');
+const SIGN_KEY = HGBytes.from('b23c2a470a20d105dc3f8c4438f8272ed46d6c89ffdcdedd5108698d26e9489d', 'hex');
+const SBOX = HGBytes.from('53290fe9e51f316f90f74a7e034d367784ab49237cd0135cdc632c322fd3be0e2624a417ecd9151a7ff64f60730a87f9445ec6ada2f865d22b696c4188f24c0df37b75510b939f6bc2fe6883e68bc8c722181ba0bdb08c9871b50c9a16b46eea8eed20ba4b8a14e0fcf1468dbbef05a93e5a9d7dcf06898635c1fd99f5de287a80c594daaab19b6279fbd75070cb52eb2555c456e39e7839853874e2f0013ac0b64742d8ca10e4b79c955de8b843ce4ed464a6a72ed508091c92e7b3eedd1e1dd12afac321618fa3d65f9167c982f43d66a53c6a1997585b346dbf9672ff37cdbc073b2dae11453304df00815476b2a13fccdb30b957a8acafe127400248591238922563e36406d37a24100b7902a028044e218453c2a399199c9d13dc40c55ba67e502273850ebdc1a2e2188b8f2d9e3cb909b8c46a2a9f4a6dd93007eafa65b7b3a881aa908cc74f0ad76bbbb58617c37012ca05a469fd44e62eecf1e4272ce860c0ae5eadf99b20d8f0234174006f3f110d7657d01645d4eff8f71471cbfe1cb2f52648727bf3c9de55153e031b4d61757db63dbf7782eeafe9018a8891362fb14759ac32bab03b349aeb5a377c5156be4c8dfbe13a684bda39cf836697c894545fe0f2491acea9fc6252f4ff1e0fe72bd2df6e67a7f635e5bcc6d1a5dd951d89960887a18eb40c785cdb1f80ed42299333ab98cdd67f316cd54346585dccd759fb722789b08807cc0fda293f7e5e1819bb0353517020b31d3d00374952bea2c421e862040a9ec892a05b266b7a0d0cc316f483b81af39715657ffe32ad8de0c13077646035236ee5363e5f900e9a7cf850a81cd9960b6df73317226f99eaa6fff15cec34acb98246639b918ab2851466a7cdfc4ad1b52c2ae95a58d3734e47ddd5b7560193f644ef9c408b7dee39b4d6aabf4de761e3252d4c7ba3843187745d55e6a5db05d42b45caed43c0c5d0b64bfa9d94a4a9d8f2f0e1a108dcfd288fd2bc1fc7bd675412138169cb09249875ba3b68cfb11180afae104fc9789571c6dfce02413886796ae21e3c488cc21b9f423a066c2eabf98e2fdeeb5776e4f5d09a515ba58cbbab3e37b09fd4f6d9244df80512e84cd7956be301cf64f1429d58577cc241f3a2c655144f81aaf95a4e108da894b38970561ae9002619fbbac91fa922ed202bfc62cb08e0de2a7f3631435f8b47c8a3c563b4db4071ce74c46da6fa696a9e282d1e825d663b93bfd56c48dce1884bb10fccea063929f746443fd830a4232e53da21a1f2d1bdfebc3a02c10a1b8ad31d04fd616590d272ac737e98eb33af60528716bee78ec0ee8699031177277d9cff32542c67caf5f44591681335ae0e178f3409a7803db83892dde5b9b7f0c750e24aef077badd678a09b850b84ec1597e4963cb5e675df1c0d6fb618496ecd76c35c798325590c2fb27a5e', 'hex');
 const HASH_TABLE = [0xebb64faf,0x7aadcc2,0xcf3187bf,0xe01138ff,0x6d0bfcff,0x5a30a3be,0xb41ad638,0x34180eb8,0xf233eb6f,0xb1a584cc,0xccc30dc7,0x47d1db51,0xd55653de,0x70a84fa1,0x57473c12,0xf76f0288,0x2c077f0a,0xda0dcad0,0xfbb86f6c,0xfdc4cf00,0x688a020d,0xe676c6a6,0x8cd6338b,0x1a3c8d0e,0xcce8b06b,0x6ad0ed0b,0xa0522717,0xdc71ac83,0x2285db71,0xd5b4dda6,0x736f8650,0x6560306c,0x617ce2a6,0xe423417e,0xa40e143,0x544e4032,0x88dffb2a,0x716c1ae0,0x4c467a88,0x5b23bb3,0xe1d0b866,0xbaa3dcb8,0xae3374d3,0xc3381a50,0x1702f75b,0xfe6da368,0xf0b4cf48,0x4e0ffbb8,0x72aad10d,0x26c53a3d,0xf2bce0f6,0xb4557581,0x4a257fdd,0x8c3182a2,0xab0b3b86,0x3d5dfb14,0x4f103634,0xd37b52d7,0x444eff16,0xeb0a33d1,0x6ca86f6e,0x284ba7,0x8387cfa,0x5fb37586];
 const md5 = value => crypto.createHash('md5').update(value).digest();
 const random32 = () => crypto.randomBytes(4).readUInt32LE();
@@ -21,23 +20,23 @@ const rol32 = (value, count) => ((value << (count & 31)) | (value >>> ((32 - cou
 const ror32 = (value, count) => rol32(value, -count);
 const u64 = value => BigInt.asUintN(64, value);
 const ror64 = (value, count) => u64((value >> BigInt(count)) | (value << BigInt(64 - count)));
-function le32(value) { const out = Buffer.alloc(4); out.writeUInt32LE(value >>> 0); return out; }
-function xor(a, b) { return Buffer.from(a.map((value, i) => value ^ b[i])); }
+function le32(value) { const out = HGBytes.alloc(4); out.writeUInt32LE(value >>> 0); return out; }
+function xor(a, b) { return HGBytes.from(a.map((value, i) => value ^ b[i])); }
 function varint(value) {
   let n = BigInt(value);
   const out = [];
   while (n > 127n) { out.push(Number(n & 127n) | 128); n >>= 7n; }
   out.push(Number(n));
-  return Buffer.from(out);
+  return HGBytes.from(out);
 }
 function proto(fields) {
-  return Buffer.concat(fields.map(([tag, value, type]) => {
+  return HGBytes.concat(fields.map(([tag, value, type]) => {
     if (type === 'sint') {
       const n = BigInt(value);
-      return Buffer.concat([varint(tag * 8), varint(n < 0n ? -n * 2n - 1n : n * 2n)]);
+      return HGBytes.concat([varint(tag * 8), varint(n < 0n ? -n * 2n - 1n : n * 2n)]);
     }
-    const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
-    return bytes.length ? Buffer.concat([varint(tag * 8 + 2), varint(bytes.length), bytes]) : Buffer.alloc(0);
+    const bytes = HGBytes.isBuffer(value) ? value : HGBytes.from(value);
+    return bytes.length ? HGBytes.concat([varint(tag * 8 + 2), varint(bytes.length), bytes]) : HGBytes.alloc(0);
   }));
 }
 function getIv(initial, bytes) {
@@ -62,8 +61,8 @@ function hashF13(query, body, ts) {
   const seed = 0x9d4a97c2, count = (seed + ts) >>> 0;
   const table = HASH_TABLE.map(value => ror32(value, count + 1));
   const shift = (count + 2) & 7;
-  const pad = Buffer.from([0xfa, 0x45, 0x61, 0xd7].map(value => ((value | (value << 8)) >>> shift) & 255));
-  const data = Buffer.concat([query, body, le32(ts), pad, Buffer.from('00000000000001a0', 'hex')]);
+  const pad = HGBytes.from([0xfa, 0x45, 0x61, 0xd7].map(value => ((value | (value << 8)) >>> shift) & 255));
+  const data = HGBytes.concat([query, body, le32(ts), pad, HGBytes.from('00000000000001a0', 'hex')]);
   const schedule = [];
   for (let i = 0; i < data.length; i += 4) schedule.push(data.readUInt32BE(i));
   for (let i = 0; i < 112; i++) {
@@ -87,10 +86,10 @@ function hashF13(query, body, ts) {
     state[7] = (n5 + n6 + n4) >>> 0;
     state[0] = (old + n4) >>> 0;
   }
-  const output = Buffer.alloc(32);
+  const output = HGBytes.alloc(32);
   for (let i = 0; i < 8; i++) output.writeUInt32BE((state[i] + initial[i]) >>> 0, i * 4);
   const folded = xor(output.subarray(0, 16), output.subarray(16));
-  return Buffer.concat([folded, le32(sumMd5(folded) | 0x20)]);
+  return HGBytes.concat([folded, le32(sumMd5(folded) | 0x20)]);
 }
 
 // Protocol-specific two-round carrier; this is not standard AES.
@@ -106,7 +105,7 @@ class CarrierV5 {
       [0,9,14,15,4,13,2,3,8,1,6,11,12,5,10,7],
     ][word];
     const initial = [0xbbb5de72, 0xd4638d5b, 0x92a5f73b, 0x89f8a1c9][word];
-    const expanded = Buffer.concat([xor(Buffer.concat(Array.from({ length: 4 }, () => le32(initial))), key), Buffer.alloc(32)]);
+    const expanded = HGBytes.concat([xor(HGBytes.concat(Array.from({ length: 4 }, () => le32(initial))), key), HGBytes.alloc(32)]);
     let rounds = 8;
     for (let i = 4; i < 12; i++) {
       const at = 4 * (i - 1);
@@ -145,29 +144,29 @@ class CarrierV5 {
       add(round * 4);
     }
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) rows[i][j] ^= this.keys[4 + i][j];
-    return Buffer.from(rows.flat());
+    return HGBytes.from(rows.flat());
   }
   encrypt(source, iv) {
     if (source.length < 248) throw new RangeError('V5 carrier requires at least 248 bytes');
     const wire = [6,5,3,4,2,7,1,0], compact = [1,7,3,6,2,0,4,5];
-    const plaintext = Buffer.alloc(32);
+    const plaintext = HGBytes.alloc(32);
     for (let i = 0; i < 31; i++) for (let j = 0; j < 8; j++) {
       plaintext[i] |= ((source[i * 8 + j] >>> wire[j]) & 1) << compact[j];
     }
     plaintext[31] = 1;
     const first = this.block(xor(plaintext.subarray(0, 16), iv));
-    const key = Buffer.concat([first, this.block(xor(plaintext.subarray(16), first))]);
-    const output = Buffer.from(source);
+    const key = HGBytes.concat([first, this.block(xor(plaintext.subarray(16), first))]);
+    const output = HGBytes.from(source);
     for (let i = 0; i < 31; i++) for (let j = 0; j < 8; j++) {
       const at = i * 8 + j;
       output[at] = (output[at] & ~(1 << wire[j])) | (((key[i] >>> compact[j]) & 1) << wire[j]);
     }
-    return Buffer.concat([key.subarray(31), output]);
+    return HGBytes.concat([key.subarray(31), output]);
   }
 }
 
 function xmxor(data, key) {
-  const encoded = Buffer.alloc(data.length);
+  const encoded = HGBytes.alloc(data.length);
   for (let i = 0; i < data.length; i++) {
     const at = (i * 4) & 28, d0 = key[at], d1 = key[at + 1];
     let value = (~((((data[i] << 4) | (data[i] >>> 4)) & 255) + d0)) ^ d1;
@@ -190,7 +189,7 @@ function xmxor(data, key) {
 }
 
 function medusa(query, f13, ts, who, field21 = 377) {
-  const flags = Buffer.alloc(8);
+  const flags = HGBytes.alloc(8);
   const device = proto([[1,1,'sint'], [2,2,'sint'], [3,'8662'], [4,who.device_id],
     [5,PROCESS_NONCE], [6,'!noperm!'], [12,'Asia/Shanghai,8'], [13,'zh_CN'],
     [22,who.os_version], [25,PROCESS_STARTED,'sint'], [30,who.device_type], [31,'HONOR'],
@@ -203,22 +202,22 @@ function medusa(query, f13, ts, who, field21 = 377) {
     [17,ts,'sint'], [20,'none'], [21,field21,'sint'], [23,env],
     [24,'{"cmr":16777216,"cmr2":16777216,"un_h":11,"vpn":0,"kd":0,"dyn":"","do":1,"tk":true}']]);
   const nonce = random32(), high = (nonce >>> 16) & 255;
-  const hash = sm3(Buffer.concat([SIGN_KEY, le32(nonce), SIGN_KEY]));
+  const hash = sm3(HGBytes.concat([SIGN_KEY, le32(nonce), SIGN_KEY]));
   const seed = le32(~(((high << 11) | (nonce >>> 24)) ^ (high >>> 5) ^ high));
-  const transformed = Buffer.concat([flags, xmxor(message, hash)]).reverse();
+  const transformed = HGBytes.concat([flags, xmxor(message, hash)]).reverse();
   for (let i = 0; i < transformed.length; i++) transformed[i] ^= seed[(~i) & 3];
   const check = 0x18000001 | ((query[0] & 63) << 14) | ((f13[0] & 63) << 8);
-  const packed = Buffer.concat([Buffer.from([0xca]), le32(random32()), le32(check), transformed,
-    Buffer.from([nonce >>> 16, nonce >>> 24])]);
+  const packed = HGBytes.concat([HGBytes.from([0xca]), le32(random32()), le32(check), transformed,
+    HGBytes.from([nonce >>> 16, nonce >>> 24])]);
   const encrypted = new CarrierV5(md5(SIGN_KEY.subarray(0,16)), ts).encrypt(packed, md5(SIGN_KEY.subarray(16)));
-  const prefix = Buffer.concat([le32(5), MAGIC]), time = le32(ts);
+  const prefix = HGBytes.concat([le32(5), MAGIC]), time = le32(ts);
   for (let i = 0; i < prefix.length; i++) prefix[i] ^= time[i & 3];
-  return Buffer.concat([prefix, Buffer.from([nonce, nonce >>> 8, 0, 1]), encrypted]).toString('base64');
+  return HGBytes.concat([prefix, HGBytes.from([nonce, nonce >>> 8, 0, 1]), encrypted]).toString('base64');
 }
 
 function helios(ts) {
   const nonce = le32(random32());
-  const ascii = Buffer.from(md5(Buffer.concat([nonce, Buffer.from('8662')])).toString('hex'));
+  const ascii = HGBytes.from(md5(HGBytes.concat([nonce, HGBytes.from('8662')])).toString('hex'));
   const words = Array.from({ length: 4 }, (_, i) => ascii.readBigUInt64LE(i * 8));
   const table = [words[0]];
   let b0 = words.shift(), b8 = words.shift();
@@ -227,15 +226,15 @@ function helios(ts) {
     words.push(value); value = u64(value ^ ror64(b0, 61));
     table.push(value); b0 = value; b8 = words.shift();
   }
-  const text = Buffer.from(`${ts}-646637794-8662`);
+  const text = HGBytes.from(`${ts}-646637794-8662`);
   const padding = 16 - text.length % 16;
-  const data = Buffer.concat([text, Buffer.alloc(padding, padding)]), output = Buffer.alloc(data.length);
+  const data = HGBytes.concat([text, HGBytes.alloc(padding, padding)]), output = HGBytes.alloc(data.length);
   for (let at = 0; at < data.length; at += 16) {
     let a = data.readBigUInt64LE(at), b = data.readBigUInt64LE(at + 8);
     for (let i = 0; i < 34; i++) { b = u64(table[i] ^ (a + ror64(b, 8))); a = u64(b ^ ror64(a, 61)); }
     output.writeBigUInt64LE(a, at); output.writeBigUInt64LE(b, at + 8);
   }
-  return Buffer.concat([nonce, output]).toString('base64');
+  return HGBytes.concat([nonce, output]).toString('base64');
 }
 
 function plainObject(value) {
@@ -282,18 +281,18 @@ function signPlaybackV5(input) {
   if (!Number.isSafeInteger(now) || now < 0 || Math.floor(now / 1000) > 0x7fffffff) throw new RangeError('V5 now must be nonnegative integer milliseconds within signed timestamp range');
   if (!Number.isInteger(field21) || field21 < 0 || field21 > 0xffff) throw new RangeError('V5 field21 must be an unsigned 16-bit integer');
   const who = validatedValues(values);
-  if (body !== null && !Buffer.isBuffer(body)) throw new TypeError('V5 body must be the original gzip Buffer');
+  if (body !== null && !HGBytes.isBuffer(body)) throw new TypeError('V5 body must be the original gzip HGBytes');
   const hasBody = body !== null;
   if (hasBody && (body.length < 18 || body.length > 2 * 1024 * 1024 || body[0] !== 0x1f || body[1] !== 0x8b || body[2] !== 8)) {
-    throw new TypeError('V5 body must be a bounded gzip Buffer');
+    throw new TypeError('V5 body must be a bounded gzip HGBytes');
   }
   if (hasBody) try { gunzipSync(body, { maxOutputLength: 2 * 1024 * 1024 }); } catch { throw new TypeError('V5 body must contain valid bounded gzip data'); }
-  const ts = Math.floor(now / 1000), bodyHash = hasBody ? md5(body) : md5(Buffer.alloc(0));
+  const ts = Math.floor(now / 1000), bodyHash = hasBody ? md5(body) : md5(HGBytes.alloc(0));
   if (Object.hasOwn(who, 'ts')) who.ts = String(ts);
   for (let offset = 0; offset < 1024; offset++) {
     const ticket = String(now + offset);
     const query = Object.entries({ ...who, _rticket: ticket }).map(([key, value]) => `${encode(key)}=${encode(value)}`).join('&');
-    const queryHash = sm3(Buffer.from(query));
+    const queryHash = sm3(HGBytes.from(query));
     if (branch(queryHash, bodyHash, ts) !== 12) continue;
     const f13 = hashF13(queryHash, bodyHash, ts);
     return { url: `${parsed.href}?${query}`, headers: {

@@ -8,7 +8,7 @@ const MODEL_APIS=[
 ];
 const VIDEO_UA="com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)";
 const KEY_SALT=host.hexDecode("4dd4c2e6b83162090e52b3c7a6733ba41cb2462b829ab58a196b39db57177524f49baf7f08e8d68d26a72e37c1a95a2f1f05a51892aef2949732b62a38aadd58");
-const QUALITY=["auto","1080p","720p"];
+const QUALITY=["auto","1080p","720p","480p"];
 const CDN=["qznovelvod.com","fqnovelvod.com","douyinvod.com"];
 
 function appError(message,code){const e=new Error(message);e.code=code||"APP_PLAYBACK";return e;}
