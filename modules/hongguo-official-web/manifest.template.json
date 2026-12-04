@@ -14,10 +14,33 @@
     "*.douyinvod.com"
   ],
   "capabilities": [
-    "search"
+    "search",
+    "rankings"
   ],
   "signingKeyId": "kanonso-jssdk-modules-2026",
   "files": {
     "main.js": "<GENERATE_SHA256_BEFORE_SIGNING>"
-  }
+  },
+  "rankings": [
+    {
+      "id": "hot-drama",
+      "name": "熱播榜",
+      "description": "紅果官網熱播短劇榜單"
+    },
+    {
+      "id": "hot-real-drama",
+      "name": "真人短劇榜",
+      "description": "紅果官網真人短劇榜單"
+    },
+    {
+      "id": "hot-comic-drama",
+      "name": "漫劇榜",
+      "description": "紅果官網漫劇榜單"
+    },
+    {
+      "id": "hot-ai-drama",
+      "name": "AI 短劇榜",
+      "description": "紅果官網 AI 短劇榜單"
+    }
+  ]
 }
