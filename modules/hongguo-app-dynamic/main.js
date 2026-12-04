@@ -2296,7 +2296,7 @@ function numericPage(page){
 }
 function sourceId(value){
   const raw=String(value==null?"":value);
-  const match=/^(?:hongguo-app-dynamic|hongguo-official-web):(.+)$/.exec(raw);
+  const match=/^hongguo-app-dynamic:(.+)$/.exec(raw);
   return match?match[1]:raw;
 }
 function remapDrama(drama){
