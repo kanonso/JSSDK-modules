@@ -1,0 +1,23 @@
+{
+  "id": "hongguo-official-web",
+  "name": "紅果官方網站",
+  "description": "紅果官方網站公開目錄、搜尋、詳情、分集與公開播放來源。只解析公開內容，不繞過受保護播放或登入限制。",
+  "adult": false,
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "runtime": "JAVASCRIPT",
+  "entryPoint": "main.js",
+  "allowedDomains": [
+    "hongguoduanju.com",
+    "*.fqnovelvod.com",
+    "*.qznovelvod.com",
+    "*.douyinvod.com"
+  ],
+  "capabilities": [
+    "search"
+  ],
+  "signingKeyId": "kanonso-jssdk-modules-2026",
+  "files": {
+    "main.js": "<GENERATE_SHA256_BEFORE_SIGNING>"
+  }
+}
