@@ -36,6 +36,8 @@ func newHost(rt *goja.Runtime) *goja.Object {
 	_ = host.Set("hexEncode", func(call goja.FunctionCall) string {
 		return hex.EncodeToString(bytesFromJS(rt, call.Argument(0)))
 	})
+	_ = host.Set("source", "hongguo-app-dynamic")
+	_ = host.Set("dramaId", func(id string) string { return "hongguo-app-dynamic:" + id })
 	_ = host.Set("md5", func(call goja.FunctionCall) goja.Value {
 		sum := md5.Sum(bytesFromJS(rt, call.Argument(0)))
 		return jsBytes(rt, sum[:])
@@ -135,5 +137,44 @@ func TestAppBytePrimitivesInGoja(t *testing.T) {
 	}
 	if result["query"] != "text=%E4%B8%AD%E6%96%87%20%21*%27%28%29~%20%2B%26%3D%25" {
 		t.Errorf("query encoding = %v", result["query"])
+	}
+}
+
+
+func TestAppSearchPayloadParserInGoja(t *testing.T) {
+	rt := goja.New()
+	exports := loadModule(t, rt, "../../modules/hongguo-app-dynamic/search.js")
+	parse, ok := goja.AssertFunction(exports.Get("parseAppSearchPayload"))
+	if !ok {
+		t.Fatal("App search parser export is missing")
+	}
+	payload, err := rt.RunString(`JSON.parse('{"code":0,"search_tabs":[{"tab_type":11,"has_more":true,"next_offset":20,"search_id":"sid-1","passback":"pb-1","data":[{"search_high_light":{"title":{"text":"測試短劇"}},"video_data":[{"series_id":"1234567890123456789","cover":"https://img.example/a.jpg","episode_cnt":88}]},{"video_data":[]}] }]}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := parse(goja.Undefined(), payload, rt.ToValue(map[string]any{"page": 1}))
+	if err != nil {
+		t.Fatalf("parse App search response: %v", err)
+	}
+	items := result.ToObject(rt).Get("items").ToObject(rt)
+	if items.Get("length").ToInteger() != 1 {
+		t.Fatalf("unexpected App search items: %s", items.String())
+	}
+	first := items.Get("0").ToObject(rt)
+	if got := first.Get("title").String(); got != "測試短劇" {
+		t.Errorf("App search title = %q", got)
+	}
+	if got := first.Get("sourceId").String(); got != "1234567890123456789" {
+		t.Errorf("App search source ID = %q", got)
+	}
+	if got := first.Get("totalEpisode").ToInteger(); got != 88 {
+		t.Errorf("App search episode count = %d", got)
+	}
+	if got := first.Get("id").String(); got != "hongguo-app-dynamic:1234567890123456789" {
+		t.Errorf("App search drama ID = %q", got)
+	}
+	cursor := result.ToObject(rt).Get("cursor").ToObject(rt)
+	if got := cursor.Get("next_offset").ToInteger(); got != 20 {
+		t.Errorf("App search next offset = %d", got)
 	}
 }
