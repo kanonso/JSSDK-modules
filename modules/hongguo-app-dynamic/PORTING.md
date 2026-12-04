@@ -20,6 +20,14 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - Fixed GB/T 32905 and byte/protobuf/query-encoding vectors are included in `scripts/test_modules.cjs`.
 - This is only a primitive milestone; no App request signer or App endpoint is yet implemented, and the App source is not installable.
 
+## Progress: signed dynamic-policy client ported
+
+- Added `source-pack.js`, a Goja-compatible data-only client for the upstream Ed25519-signed `hongguo-playback` policy envelope.
+- Verifies the exact decoded payload bytes with the two pinned Ed25519 public keys, then checks canonical JSON, key ID, format, revision, issue/expiry times and the seven supported route IDs.
+- Enforces HTTPS-only `fqnovel.com` / `snssdk.com` destinations, rejects redirects, protected identity/time query overrides and unsafe headers.
+- Supports a six-hour refresh interval, mirror fallback, per-module persisted state, last-known-good retention, explicit rollback and suppression of automatic re-application after rollback.
+- The helper is tested against the real upstream signed policy envelope and generated test signatures. It is a policy-data client only: the App request signer and playback endpoints are still not implemented, so this does not yet make an installable or playable App source.
+
 ## Required Goja port work
 
 1. Port the App search and metadata signer into the synchronous Goja Host API. Do not copy Node `Buffer`, `crypto`, `zlib`, `axios`, Electron, timers, or Promise APIs into the module.

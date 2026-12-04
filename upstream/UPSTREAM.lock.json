@@ -26,6 +26,7 @@
     "src/native/playback-v5.test.cjs",
     "src/native/sdk-playback.js",
     "src/native/sm3.js",
+    "src/native/source-pack.js",
     "src/native/source-policy.js"
   ]
 }

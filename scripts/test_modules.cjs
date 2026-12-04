@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
+const crypto = require("node:crypto");
+const sourcePack = require("../modules/hongguo-app-dynamic/source-pack.js");
 
 const code = fs.readFileSync(path.join(__dirname, "../modules/hongguo-official-web/main.js"), "utf8");
 
@@ -185,3 +187,154 @@ function html(router, extra) {
 }
 
 console.log("official website and App crypto primitive tests passed");
+
+
+function policyTestHost(initialRemote = null) {
+  const state = {};
+  const requests = [];
+  let remoteEnvelope = initialRemote;
+  const host = {
+    base64Decode(value) { return Uint8Array.from(Buffer.from(value, "base64")); },
+    utf8Decode(value) { return Buffer.from(value).toString("utf8"); },
+    verifyEd25519(publicKey, message, signature) {
+      if (publicKey.length !== 32 || signature.length !== 64) return false;
+      const der = Buffer.concat([
+        Buffer.from("302a300506032b6570032100", "hex"),
+        Buffer.from(publicKey)
+      ]);
+      const key = crypto.createPublicKey({ key: der, format: "der", type: "spki" });
+      return crypto.verify(null, Buffer.from(message), key, Buffer.from(signature));
+    },
+    parseUrl(value) {
+      const url = new URL(value);
+      return {
+        scheme: url.protocol.replace(":", ""),
+        hostname: url.hostname,
+        port: url.port,
+        query: url.search.replace(/^\?/, ""),
+        fragment: url.hash.replace(/^#/, ""),
+        userInfo: !!(url.username || url.password),
+        href: url.href
+      };
+    },
+    loadState(name) { return state[name] || ""; },
+    saveState(name, value) { state[name] = value; },
+    exclusive(callback) { return callback(); },
+    fetch(request) {
+      requests.push(request);
+      if (!remoteEnvelope) throw new Error("no remote fixture");
+      return {
+        status: 200,
+        body: JSON.stringify(remoteEnvelope),
+        blocked: false,
+        oversized: false
+      };
+    }
+  };
+  return {
+    host, state, requests,
+    setRemote(value) { remoteEnvelope = value; }
+  };
+}
+
+function signedPolicyEnvelope(privateKey, keyId, revision, auth, destination = "https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/player/v1") {
+  const payload = {
+    format: 2,
+    id: "hongguo-playback",
+    keyId,
+    revision,
+    issuedAt: "2026-12-04T08:00:00.000Z",
+    policy: {
+      routes: [{
+        id: "player_b",
+        order: 30,
+        enabled: true,
+        auth,
+        url: destination
+      }]
+    }
+  };
+  const raw = Buffer.from(sourcePack.canonicalize(payload), "utf8");
+  return {
+    format: 2,
+    keyId,
+    payload: raw.toString("base64"),
+    signature: crypto.sign(null, raw, privateKey).toString("base64")
+  };
+}
+
+{
+  const officialEnvelope = JSON.parse(fs.readFileSync(
+    path.join(__dirname, "../upstream/jackotom-hongguo-drama/source-packs/hongguo-playback.pack.json"),
+    "utf8"
+  ));
+  const {host} = policyTestHost();
+  const service = sourcePack.createSourcePackService(host, {
+    bundledEnvelope: officialEnvelope,
+    now: () => Date.parse("2026-12-04T08:00:00.000Z")
+  });
+  assert.equal(service.status().revision, 1);
+  assert.equal(service.status().source, "embedded");
+  const defaults = sourcePack.ROUTE_IDS.map((id, index) => ({
+    id, order: 100 + index, enabled: true, auth: "none"
+  }));
+  const routes = service.applyRoutes(defaults);
+  assert.equal(routes[0].id, "preload_current");
+  assert.equal(routes[0].order, 10);
+  assert.equal(routes.find(route => route.id === "legacy").auth, "player");
+  assert.equal(service.route("player_b").auth, "v5");
+}
+
+{
+  const pair = crypto.generateKeyPairSync("ed25519");
+  const publicDer = pair.publicKey.export({ format: "der", type: "spki" });
+  const keyring = { test: publicDer.toString("base64") };
+  let clock = Date.parse("2026-12-04T08:00:00.000Z");
+  const initial = signedPolicyEnvelope(pair.privateKey, "test", 10, "v5");
+  const remote = signedPolicyEnvelope(pair.privateKey, "test", 11, "none");
+  const fixture = policyTestHost(remote);
+  const service = sourcePack.createSourcePackService(fixture.host, {
+    keyring, bundledEnvelope: initial, now: () => clock
+  });
+  const updated = service.check({force:true});
+  assert.equal(updated.updated, true);
+  assert.equal(service.status().revision, 11);
+  assert.equal(service.route("player_b").auth, "none");
+  assert.equal(service.status().canRollback, true);
+  assert.equal(fixture.requests.length, 1);
+  assert.equal(fixture.requests[0].followRedirects, false);
+
+  const rolledBack = service.rollback();
+  assert.equal(rolledBack.rolledBack, true);
+  assert.equal(service.status().revision, 10);
+  assert.equal(service.status().suppressedRevision, 11);
+
+  clock += sourcePack.CHECK_INTERVAL_MS + 1000;
+  const suppressed = service.check({force:false});
+  assert.equal(suppressed.suppressed, true);
+  assert.equal(service.status().revision, 10);
+  assert.equal(service.status().source, "embedded");
+
+  const invalid = signedPolicyEnvelope(pair.privateKey, "test", 12, "none");
+  invalid.signature = invalid.signature.slice(0, -4) + "AAAA";
+  fixture.setRemote(invalid);
+  clock += sourcePack.CHECK_INTERVAL_MS + 1000;
+  const failed = service.check({force:true});
+  assert.equal(failed.revision, 10);
+  assert.match(failed.error, /策略更新檢查失敗/);
+}
+
+{
+  const pair = crypto.generateKeyPairSync("ed25519");
+  const publicDer = pair.publicKey.export({ format: "der", type: "spki" });
+  const keyring = { test: publicDer.toString("base64") };
+  const invalid = signedPolicyEnvelope(
+    pair.privateKey, "test", 20, "v5", "https://untrusted.example.invalid/player"
+  );
+  const {host} = policyTestHost();
+  assert.throws(() => sourcePack.parsePack(
+    invalid, "test", host, keyring, () => Date.parse("2026-12-04T08:00:00.000Z")
+  ), /受支援的官方 HTTPS 域名/);
+}
+
+console.log("official App dynamic strategy policy-pack tests passed");

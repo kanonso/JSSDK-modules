@@ -47,6 +47,10 @@ def main():
             if banned in source:
                 fail(f"{entry}: Goja module must not depend on Node/Electron API {banned}")
         print(f"Validated Goja source module: {module_dir.name}")
+    policy_helper = ROOT / "modules" / "hongguo-app-dynamic" / "source-pack.js"
+    result = subprocess.run(["node", "--check", str(policy_helper)], text=True, capture_output=True)
+    if result.returncode:
+        fail(f"{policy_helper}: source policy helper syntax check failed: {result.stderr.strip()}")
     test = ROOT / "scripts" / "test_modules.cjs"
     result = subprocess.run(["node", str(test)], text=True, capture_output=True)
     if result.returncode:
