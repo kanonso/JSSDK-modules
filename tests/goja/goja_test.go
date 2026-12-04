@@ -487,8 +487,7 @@ func loadModuleWithHost(t *testing.T, rt *goja.Runtime, relativePath string, hos
 	code, err := os.ReadFile(relativePath); if err != nil { t.Fatal(err) }
 	module := rt.NewObject(); exports := rt.NewObject(); _ = module.Set("exports", exports)
 	_ = rt.Set("module", module); _ = rt.Set("host", host)
-	wrapped := "(function(module,exports,host){" + string(code) + "
-})(module,module.exports,host);"
+	wrapped := "(function(module,exports,host){" + string(code) + "\n})(module,module.exports,host);"
 	if _, err := rt.RunString(wrapped); err != nil { t.Fatalf("execute %s in Goja: %v", relativePath, err) }
 	return module.Get("exports").ToObject(rt)
 }
