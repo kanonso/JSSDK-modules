@@ -173,7 +173,7 @@ function html(router, extra) {
   const api = module.exports;
   const packed = api.concatBytes(api.encodeProtoField(1, 210, "uint"),
     api.encodeProtoField(2, "test_device_id"), api.encodeProtoField(3, new Uint8Array([1,2,3]), "bytes"));
-  assert.equal(host.hexEncode(packed), "08d201120e746573745f6465766963655f69641803010203");
+  assert.equal(host.hexEncode(packed), "08d201120e746573745f6465766963655f69641a03010203");
   const word = new Uint8Array(4);
   api.write32BE(word,0,0x89abcdef);
   assert.equal(api.read32BE(word,0),0x89abcdef);
