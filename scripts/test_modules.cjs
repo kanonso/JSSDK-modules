@@ -629,8 +629,8 @@ function gorgonInput(query, body, timestamp) {
             has_more:false,next_offset:30,session_id:"catalog-session-1"
           }
         };
-        const offset=new URL(request.url).searchParams.get("offset");
-        return {status:200,blocked:false,oversized:false,body:JSON.stringify(offset==="15"?pageTwo:pageOne)};
+        const requestBody=JSON.parse(Buffer.from(request.body).toString("utf8"));
+        return {status:200,blocked:false,oversized:false,body:JSON.stringify(requestBody.offset===15?pageTwo:pageOne)};
       }
       const rank={
         code:0,data:{
