@@ -1,0 +1,57 @@
+{
+  "id": "hongguo-app-dynamic",
+  "name": "紅果官方 App 動態來源",
+  "description": "紅果官方 App 匿名搜尋、分類、排行榜、詳情、分集與合法播放解析；不會呼叫官網或其他站源作隱式備援。",
+  "adult": false,
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "runtime": "JAVASCRIPT",
+  "entryPoint": "main.js",
+  "allowedDomains": [
+    "fqnovel.com",
+    "*.fqnovel.com",
+    "snssdk.com",
+    "*.snssdk.com",
+    "raw.githubusercontent.com",
+    "cdn.jsdelivr.net",
+    "fastly.jsdelivr.net",
+    "fqnovelvod.com",
+    "*.fqnovelvod.com",
+    "qznovelvod.com",
+    "*.qznovelvod.com",
+    "douyinvod.com",
+    "*.douyinvod.com"
+  ],
+  "capabilities": [
+    "search",
+    "rankings",
+    "suggestions",
+    "devices"
+  ],
+  "signingKeyId": "kanonso-jssdk-modules-2026",
+  "files": {
+    "main.js": "<GENERATE_SHA256_BEFORE_SIGNING>"
+  },
+  "rankings": [
+    {
+      "id": "hot-drama",
+      "name": "熱播榜",
+      "description": "紅果官方 App 熱播短劇榜單"
+    },
+    {
+      "id": "hot-real-drama",
+      "name": "真人短劇榜",
+      "description": "紅果官方 App 真人短劇榜單"
+    },
+    {
+      "id": "hot-comic-drama",
+      "name": "漫劇榜",
+      "description": "紅果官方 App 漫劇榜單"
+    },
+    {
+      "id": "hot-ai-drama",
+      "name": "AI 短劇榜",
+      "description": "紅果官方 App AI 短劇榜單"
+    }
+  ]
+}
