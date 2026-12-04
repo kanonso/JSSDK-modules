@@ -539,4 +539,4 @@ function signedSearchRequest({ keyword, page = 1, cursor = null, identity } = {}
 
 
 
-module.exports = { signedSearchRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3 };
+module.exports = { signedSearchRequest, parseSearchInteger, pythonUrlEncode, branchOf, sm3, xGorgon, helios, rc4Gorgon };

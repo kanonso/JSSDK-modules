@@ -393,7 +393,7 @@ console.log("official App dynamic strategy policy-pack tests passed");
   const prefix = upstream.slice(start, split);
   const parser = upstream.slice(split, signStart);
   const signer = upstream.slice(signStart, signEnd);
-  const upstreamCode = prefix + parser + signer + "\nmodule.exports = { signedSearchRequest, branchOf, sm3 };";
+  const upstreamCode = prefix + parser + signer + "\nmodule.exports = { signedSearchRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon };";
   const fixedNow = 1800000000000;
   class FixedDate extends Date { static now() { return fixedNow; } }
   const fixedMath = Object.create(Math);
@@ -459,6 +459,11 @@ console.log("official App dynamic strategy policy-pack tests passed");
   assert.equal(portModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)),
     upstreamModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)), "App search branch must match upstream");
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)));
+  const signingRandom = Math.floor(0.123456789 * 65536);
+  assert.equal(portModule.exports.xGorgon(expectedQuery, null, Math.floor(fixedNow / 1000), signingRandom),
+    upstreamModule.exports.xGorgon(expectedQuery, null, Math.floor(fixedNow / 1000), signingRandom), "x-Gorgon helper must match upstream");
+  assert.equal(portModule.exports.helios(Math.floor(fixedNow / 1000)),
+    upstreamModule.exports.helios(Math.floor(fixedNow / 1000)), "Helios helper must match upstream");
   assert.equal(portModule.exports.branchOf(actual.url, null, Math.floor(fixedNow / 1000)), 0);
   assert.ok(actual.headers["x-gorgon"]);
   assert.ok(actual.headers["x-helios"]);
