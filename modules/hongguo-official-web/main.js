@@ -196,6 +196,13 @@ function parseRanking(html, category, page) {
 function categories() {
   return CATEGORIES;
 }
+function rankingPage(board, page) {
+  const kind = String(board || "");
+  const pg = Number(page);
+  if (RANKINGS.indexOf(kind) < 0 || !Number.isInteger(pg) || pg < 1 || pg > 50) fail("紅果官網榜單或頁碼無效");
+  const address = SITE + "/rank/" + encodeURIComponent(kind) + (pg > 1 ? "?page=" + pg : "");
+  return parseRanking(fetchText(address, SITE + "/"), kind, pg);
+}
 function catalogPage(page, category) {
   const pg = Number(page);
   if (!Number.isInteger(pg) || pg < 1 || pg > 50) fail("紅果官網頁碼無效");
@@ -346,6 +353,7 @@ module.exports = {
   validCategory,
   categories,
   catalogPage,
+  rankingPage,
   search,
   detail,
   resolveMedia
