@@ -52,7 +52,7 @@ func newHost(rt *goja.Runtime) *goja.Object {
 	_ = host.Set("dramaId", func(id string) string { return "hongguo-app-dynamic:" + id })
 	_ = host.Set("md5", func(call goja.FunctionCall) goja.Value {
 		sum := md5.Sum(bytesFromJS(rt, call.Argument(0)))
-		return jsBytes(rt, sum[:])
+		return jsUint8(rt, sum[:])
 	})
 	return host
 }
@@ -350,7 +350,7 @@ func newSearchSignerHost(rt *goja.Runtime) *goja.Object {
 	_ = host.Set("hexDecode", func(value string) (goja.Value, error) {
 		decoded, err := hex.DecodeString(value)
 		if err != nil { return nil, err }
-		return jsBytes(rt, decoded), nil
+		return jsUint8(rt, decoded), nil
 	})
 	_ = host.Set("base64Encode", func(value goja.Value) string {
 		return base64.StdEncoding.EncodeToString(bytesFromJS(rt, value))
