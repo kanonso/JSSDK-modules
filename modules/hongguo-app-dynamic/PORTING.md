@@ -29,6 +29,15 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - A Goja runtime test exercises the same signer and validates the accepted signature branch and required App headers.
 - Search transport and anonymous device registration are still separate integration steps; this signer milestone alone does not make the App source installable.
 
+## Progress: App catalogue and rankings adapter ported
+
+- Added a synchronous Goja-compatible App catalogue adapter using the verified metadata request signer.
+- Supports 真人短劇、漫劇、AI 短劇 categories; the four official App ranking boards are declared in the module manifest.
+- Parses App category selectors, episode counts, tags and cursor-based pagination; persists only short-lived catalogue pagination state, never device identity or account credentials.
+- Comic reading is explicitly marked as a non-video experience and is not returned as playable media.
+- Unit coverage checks category pagination/session cursors, ranking normalization, unsupported comic behavior, and absence of account cookies.
+- This adapter is not yet the signed installable module entrypoint; public details/media resolution still use the separate official website adapter, pending full playback-route port.
+
 ## Progress: signed dynamic-policy client ported
 
 - Added `source-pack.js`, a Goja-compatible data-only client for the upstream Ed25519-signed `hongguo-playback` policy envelope.

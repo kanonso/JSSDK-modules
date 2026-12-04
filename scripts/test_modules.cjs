@@ -583,3 +583,95 @@ function gorgonInput(query, body, timestamp) {
   assert.equal(client.suggest("").items.length,0);
   console.log("anonymous App registration and signed search Host flow passed");
 }
+
+
+{
+  const fs=require("node:fs"), path=require("node:path"), crypto=require("node:crypto");
+  const signerCode=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/search-signature.js"),"utf8");
+  const catalogCode=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/catalog-client.js"),"utf8");
+  const stored={};
+  const requests=[];
+  let seq=0;
+  const host={
+    source:"hongguo-app-dynamic",
+    dramaId:id=>"hongguo-app-dynamic:"+id,
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    utf8Decode:value=>Buffer.from(value).toString("utf8"),
+    hexEncode:value=>Buffer.from(value).toString("hex"),
+    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
+    base64Encode:value=>Buffer.from(value).toString("base64"),
+    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
+    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    randomBytes:size=>new Uint8Array(Buffer.alloc(size,++seq)),
+    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};},
+    loadState:key=>stored[key]||"",
+    saveState:(key,value)=>{stored[key]=value;},
+    fetch(request){
+      requests.push(request);
+      if(request.method==="POST") {
+        const pageOne={
+          code:0,data:{
+            video_data:[
+              {series_id:"1234567890123456789",content_type:1,title:"App 真人短劇第一頁",
+               cover:"https://img.example/app-1.jpg",episode_cnt:24,video_desc:"測試描述",
+               sub_title_list:[{content:"都市"},{content:"愛情"}]}
+            ],
+            selector_rows:[{type:"category_dim_theme",items:[{selector_item_id:"cate_7",show_name:"都市"}]}],
+            has_more:true,next_offset:15,session_id:"catalog-session-1"
+          }
+        };
+        const pageTwo={
+          code:0,data:{
+            video_data:[
+              {series_id:"2234567890123456789",content_type:1,title:"App 真人短劇第二頁",
+               cover:"https://img.example/app-2.jpg",episode_cnt:12}
+            ],
+            has_more:false,next_offset:30,session_id:"catalog-session-1"
+          }
+        };
+        const offset=new URL(request.url).searchParams.get("offset");
+        return {status:200,blocked:false,oversized:false,body:JSON.stringify(offset==="15"?pageTwo:pageOne)};
+      }
+      const rank={
+        code:0,data:{
+          cell_view:{
+            cell_data:[{video_data:[
+              {series_id:"3234567890123456789",content_type:1,title:"App 榜單冠軍",cover:"https://img.example/rank.jpg",episode_cnt:30}
+            ]}],
+            has_more:false,
+            cell_selector:{outer_row:{items:[]}}
+          }
+        }
+      };
+      return {status:200,blocked:false,oversized:false,body:JSON.stringify(rank)};
+    }
+  };
+  const load=(source)=>{const module={exports:{}};vm.runInNewContext("(function(module,exports,host){"+source+"\\n})(module,module.exports,host);",{
+    module,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date,Math,Promise,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,encodeURIComponent
+  });return module.exports;};
+  const signer=load(signerCode);
+  const client=load(catalogCode).createAppCatalogClient(host,signer);
+  assert.deepEqual(client.categories().map(x=>x.id),["real-drama","comic-drama","ai-drama"]);
+  assert.equal(client.validCategory("real-drama"),true);
+  assert.equal(client.validCategory("fake"),false);
+  const page1=client.catalogPage(1,"real-drama");
+  assert.equal(page1.items.length,1);
+  assert.equal(page1.items[0].sourceId,"1234567890123456789");
+  assert.equal(page1.hasMore,true);
+  assert.equal(page1.items[0].tags[0],"都市");
+  const page2=client.catalogPage(2,"real-drama");
+  assert.equal(page2.items[0].sourceId,"2234567890123456789");
+  assert.equal(page2.hasMore,false);
+  assert.match(requests[1].url,/offset=15/);
+  assert.match(requests[1].url,/session_id=catalog-session-1/);
+  const ranking=client.rankingPage("hot-real-drama",1);
+  assert.equal(ranking.items.length,1);
+  assert.equal(ranking.items[0].rank,1);
+  assert.equal(ranking.items[0].drama.title,"App 榜單冠軍");
+  assert.equal(ranking.boardId,"hot-real-drama");
+  const unsupported=client.catalogPage(1,"comic");
+  assert.equal(unsupported.unsupported,true);
+  assert.match(unsupported.warning,/暫不支援影片/);
+  assert.equal(requests.every(x=>x.headers && !("Cookie" in x.headers) && !("Authorization" in x.headers)),true);
+  console.log("App category pagination and ranking client tests passed");
+}
