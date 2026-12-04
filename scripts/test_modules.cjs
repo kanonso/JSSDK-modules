@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const zlib = require("node:zlib");
 const sourcePack = require("../modules/hongguo-app-dynamic/source-pack.js");
 
 const code = fs.readFileSync(path.join(__dirname, "../modules/hongguo-official-web/main.js"), "utf8");

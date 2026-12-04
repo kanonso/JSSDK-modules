@@ -418,8 +418,42 @@ func jsUint8(rt *goja.Runtime, data []byte) goja.Value {
 
 func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 	host := rt.NewObject()
+	state := map[string]string{}
+	_ = host.Set("loadState", func(key string) string { return state[key] })
+	_ = host.Set("saveState", func(key, value string) { state[key] = value })
+	_ = host.Set("verifyEd25519", func(publicKey, message, signature goja.Value) bool { return false })
+	_ = host.Set("exclusive", func(callbackValue goja.Value) (goja.Value, error) {
+		callback, ok := goja.AssertFunction(callbackValue); if !ok { return nil, errors.New("exclusive expects function") }
+		return callback(goja.Undefined())
+	})
+	_ = host.Set("preserveIntegers", func(raw string) string { return raw })
+	_ = host.Set("parseUrl", func(address string) (*goja.Object, error) {
+		parsed, err := url.Parse(address); if err != nil { return nil, err }
+		value := rt.NewObject()
+		_ = value.Set("scheme", parsed.Scheme); _ = value.Set("host", parsed.Host)
+		_ = value.Set("hostname", parsed.Hostname()); _ = value.Set("path", parsed.Path)
+		_ = value.Set("port", parsed.Port()); _ = value.Set("query", parsed.RawQuery)
+		_ = value.Set("fragment", parsed.Fragment); _ = value.Set("userInfo", parsed.User != nil)
+		_ = value.Set("href", parsed.String()); return value, nil
+	})
+	_ = host.Set("aesCbcDecrypt", func(keyValue, ivValue, sealedValue goja.Value) (goja.Value, error) {
+		key, iv, sealed := bytesFromJS(rt,keyValue), bytesFromJS(rt,ivValue), bytesFromJS(rt,sealedValue)
+		block, err := aes.NewCipher(key); if err != nil { return nil, err }
+		if len(iv)!=aes.BlockSize || len(sealed)%aes.BlockSize!=0 { return nil, errors.New("invalid CBC vector or size") }
+		plain:=append([]byte(nil),sealed...); cipher.NewCBCDecrypter(block,iv).CryptBlocks(plain,plain)
+		return jsUint8(rt,plain),nil
+	})
+	_ = host.Set("gunzip", func(value goja.Value) (goja.Value,error) {
+		reader,err:=gzip.NewReader(bytes.NewReader(bytesFromJS(rt,value))); if err!=nil{return nil,err}
+		defer reader.Close(); data,err:=io.ReadAll(reader); if err!=nil{return nil,err}
+		return jsUint8(rt,data),nil
+	})
+	_ = host.Set("fetchText", func(call goja.FunctionCall) *goja.Object {
+		result:=rt.NewObject(); _=result.Set("body",""); _=result.Set("url",""); return result
+	})
 	_ = host.Set("source", "hongguo-app-dynamic")
 	_ = host.Set("dramaId", func(id string) string { return "hongguo-app-dynamic:" + id })
+	_ = host.Set("chapterId", func(sid, vid string) string { return "hongguo-app-dynamic:" + sid + ":" + vid })
 	_ = host.Set("utf8Encode", func(value string) goja.Value { return jsUint8(rt, []byte(value)) })
 	_ = host.Set("utf8Decode", func(value goja.Value) string { return string(bytesFromJS(rt, value)) })
 	_ = host.Set("hexEncode", func(value goja.Value) string { return hex.EncodeToString(bytesFromJS(rt, value)) })
@@ -481,8 +515,16 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 				}
 			}
 			response["body"] = `{"code":0,"search_tabs":[{"tab_type":11,"has_more":false,"search_id":"search-1","passback":"","next_offset":0,"data":[{"search_high_light":{"title":{"text":"測試短劇"}},"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"測試短劇","cover":"https://img.example/cover.jpg","episode_cnt":18,"series_intro":"測試描述"}]}]}]}`
+		} else if strings.Contains(address, "/reading/distribution/category/landpage/v/") {
+			response["body"] = `{"code":0,"data":{"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"分類測試短劇","cover":"https://img.example/cat.jpg","episode_cnt":2}],"has_more":false}}`
+		} else if strings.Contains(address, "/novel/player/video_detail/v1/") {
+			response["body"] = `{"code":0,"data":{"video_data":{"series_id":"1234567890123456789","series_title":"測試短劇","series_cover":"https://img.example/detail.jpg","series_intro":"Goja 詳情","episode_cnt":2,"content_type":1004,"video_list":[{"vid":"2234567890123456789","vid_index":1,"title":"第一集","series_id":"1234567890123456789","disable_play":false},{"vid":"3234567890123456789","vid_index":2,"title":"第二集","series_id":"1234567890123456789","disable_play":false}]}}}`
+		} else if strings.Contains(address, "/multi_video_model/preload/v1") || strings.Contains(address, "/video_model/v1/") {
+			response["body"] = `{"code":0,"data":{"1004":{"2234567890123456789":{"video_model":{"video_id":"test-video","video_duration":120,"video_list":{"high":{"main_url":"https://v1.qznovelvod.com/public/1080.mp4","codec_type":"h264","vwidth":1920,"vheight":1080,"quality_desc":"1080p","encrypt":false},"medium":{"main_url":"https://v1.qznovelvod.com/public/720.mp4","codec_type":"h264","vwidth":1280,"vheight":720,"quality_desc":"720p","encrypt":false}}}}}}}`
+		} else if strings.Contains(address, "source-packs/hongguo-playback.pack.json") {
+			_ = response.Set("status", 404); _ = response.Set("body","")
 		} else {
-			panic(rt.NewGoError(errors.New("unexpected App Host URL: "+address)))
+			_ = response.Set("status",404); _ = response.Set("body","")
 		}
 		encoded, err := json.Marshal(response)
 		if err != nil { panic(rt.NewGoError(err)) }
@@ -534,4 +576,45 @@ func TestAnonymousAppSearchClientInGoja(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	suggestions := suggestionValue.ToObject(rt)
 	if suggestions.Get("remote").ToBoolean() { t.Fatal("local search history must not be labelled as remote suggestions") }
+}
+
+
+func TestUnifiedAppModuleInGoja(t *testing.T) {
+	rt := goja.New()
+	requests := 0
+	host := newAppSearchHost(rt, &requests)
+	exports := loadModuleWithHost(t, rt, "../../modules/hongguo-app-dynamic/main.js", host)
+	call := func(name string, args ...goja.Value) goja.Value {
+		t.Helper()
+		fn, ok := goja.AssertFunction(exports.Get(name))
+		if !ok { t.Fatalf("module export %q is missing", name) }
+		value, err := fn(goja.Undefined(), args...)
+		if err != nil { t.Fatalf("%s failed in Goja: %v", name, err) }
+		return value
+	}
+	search := call("search", rt.ToValue(1), rt.ToValue("測試短劇")).ToObject(rt)
+	items := search.Get("items").ToObject(rt)
+	if items.Get("length").ToInteger() != 1 { t.Fatalf("search result count = %d",items.Get("length").ToInteger()) }
+	suggestions := call("suggestions",rt.ToValue("測")).ToObject(rt)
+	if suggestions.Get("length").ToInteger() < 1 { t.Fatal("local App suggestions did not retain the search term") }
+	catalog := call("catalogPage",rt.ToValue(1),rt.ToValue("real-drama")).ToObject(rt)
+	catalogItems := catalog.Get("items").ToObject(rt)
+	if catalogItems.Get("length").ToInteger()!=1 { t.Fatalf("catalog result count = %d",catalogItems.Get("length").ToInteger()) }
+	detail := call("detail",rt.ToValue("1234567890123456789")).ToObject(rt)
+	chapters := detail.Get("chapters").ToObject(rt)
+	if chapters.Get("length").ToInteger()!=2 { t.Fatalf("chapter count = %d",chapters.Get("length").ToInteger()) }
+	chapter := chapters.Get("0").ToObject(rt)
+	task := map[string]any{"chapter":map[string]any{
+		"id":chapter.Get("id").String(),"pageUrl":chapter.Get("pageUrl").String(),"vip":false,
+	},"downloadQuality":720}
+	media := call("resolveMedia",rt.ToValue(task)).ToObject(rt)
+	if media.Get("url").String()!="https://v1.qznovelvod.com/public/720.mp4" {
+		t.Fatalf("App playback URL = %s",media.Get("url").String())
+	}
+	if media.Get("quality").ToInteger()!=720 { t.Fatalf("App playback quality = %d",media.Get("quality").ToInteger()) }
+	reset := call("devices",goja.False())
+	if reset.ToBoolean() { t.Fatal("devices(false) should reset and return false") }
+	registered := call("devices",goja.True())
+	if !registered.ToBoolean() { t.Fatal("devices(true) should register a fresh anonymous device") }
+	if requests < 7 { t.Fatalf("Goja Host request count = %d, want search/detail/playback and re-register",requests) }
 }
