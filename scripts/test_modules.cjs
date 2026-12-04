@@ -1,0 +1,116 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+
+const code = fs.readFileSync(path.join(__dirname, "../modules/hongguo-official-web/main.js"), "utf8");
+
+function buildHost(fixtures = {}) {
+  const calls = [];
+  const host = {
+    source: "hongguo-official-web",
+    dramaId: id => "hongguo-official-web:" + id,
+    chapterId: (sid, vid) => "hongguo-official-web:" + sid + ":" + vid,
+    parseUrl(raw) {
+      const url = new URL(raw);
+      return { scheme:url.protocol.replace(":",""), host:url.host, hostname:url.hostname,
+        port:url.port, path:url.pathname, query:url.search.replace(/^\?/,""),
+        fragment:url.hash.replace(/^#/,""), userInfo:!!url.username, href:url.href };
+    },
+    fetchText(request) {
+      calls.push({kind:"text",request});
+      const key = new URL(request.url).pathname;
+      if (!(key in fixtures.pages)) throw new Error("fixture missing: " + key);
+      return { body:fixtures.pages[key], url:request.url };
+    },
+    fetch(request) {
+      calls.push({kind:"fetch",request});
+      return { status:200, blocked:false, oversized:false,
+        body:JSON.stringify(fixtures.json || { searchList:[] }) };
+    }
+  };
+  const module = { exports:{} };
+  vm.runInNewContext("(function(module,exports,host){" + code + "\n})", {
+    URL, Set, Map, Date, JSON, Math, String, Number, Object, Array, RegExp, Error,
+    encodeURIComponent, decodeURIComponent, isNaN, parseInt, parseFloat
+  })(module,module.exports,host);
+  return { api:module.exports, calls };
+}
+
+function html(router, extra) {
+  return "<html><head></head><body>" + (extra || "") +
+    "<script>window._ROUTER_DATA = " + JSON.stringify(router) + ";</script></body></html>";
+}
+
+{
+  const {api} = buildHost();
+  assert.equal(api.validCategory(""), true);
+  assert.equal(api.validCategory("real-drama"), true);
+  assert.equal(api.validCategory("fake-category"), false);
+  assert.equal(api.categories().length, 3);
+}
+
+{
+  const router = { loaderData:{ categoryRoute:{ categoryRoute:{contentType:"real-drama"},
+    isSuccess:true, recommendList:[
+      {series_id:"1234567890123456789",series_name:"測試短劇",series_cover:"https://img.example/cover.jpg",
+       episode_cnt:30,tags:["都市","愛情"],episode_right_text:"更新至 20 集"},
+      {series_id:"1234567890123456789",series_name:"重複項目"}
+    ], pagination:{pageNum:1,totalPages:2} } } };
+  const {api} = buildHost({pages:{"/category/real-drama":html(router)}});
+  const result = api.catalogPage(1,"real-drama");
+  assert.equal(result.items.length,1);
+  assert.equal(result.items[0].sourceId,"1234567890123456789");
+  assert.equal(result.items[0].releaseStatus,"ongoing");
+  assert.equal(result.hasMore,true);
+}
+
+{
+  const {api} = buildHost({json:{
+    searchList:[{video_data:{series_id:"1234567890123456789",series_name:"搜尋短劇",
+      series_cover:"https://img.example/s.jpg",episode_cnt:48,series_intro:"描述"}}],
+    totalCount:1,totalPages:1,hasMore:false
+  }});
+  const result=api.search(1,"搜尋短劇");
+  assert.equal(result.items.length,1);
+  assert.equal(result.items[0].title,"搜尋短劇");
+  assert.equal(result.items[0].totalEpisode,48);
+}
+
+{
+  const sid="1234567890123456789";
+  const router={loaderData:{"player_(series_id)/page":{
+    isSuccess:true,seriesDetail:{series_id:sid,series_name:"詳情短劇",series_cover:"https://img.example/c.jpg",
+      episode_cnt:3,accessible_episode_cnt:1,vid_list:["900001","900002","900003"]}
+  }}};
+  const {api}=buildHost({pages:{["/player/"+sid]:html(router)}});
+  const result=api.detail(sid);
+  assert.equal(result.drama.sourceId,sid);
+  assert.equal(result.chapters.length,3);
+  assert.equal(result.chapters[0].vip,false);
+  assert.equal(result.chapters[1].vip,true);
+  assert.match(result.chapters[0].pageUrl,/\/player\/1234567890123456789\/900001$/);
+}
+
+{
+  const sid="1234567890123456789", vid="900001";
+  const router={loaderData:{"player_(series_id)/(vid)/page":{
+    isSuccess:true,series_id:sid,vid,seriesDetail:{series_id:sid},
+    publicVideoSeo:{available:true,itemId:vid,seriesId:sid},protectedPlayback:false
+  }}};
+  const ld={"@type":"VideoObject",url:"https://hongguoduanju.com/player/"+sid+"/"+vid,
+    "@id":"https://hongguoduanju.com/player/"+sid+"/"+vid,
+    contentUrl:"https://cdn.fqnovelvod.com/video/public/"+vid+"/360p.mp4"};
+  const page=html(router,'<script type="application/ld+json">'+JSON.stringify(ld)+'</script>');
+  const {api}=buildHost({pages:{["/player/"+sid+"/"+vid]:page}});
+  const result=api.resolveMedia({chapter:{pageUrl:"https://hongguoduanju.com/player/"+sid+"/"+vid}});
+  assert.equal(result.quality,360);
+  assert.equal(result.url,ld.contentUrl);
+}
+
+{
+  const {api}=buildHost();
+  assert.throws(()=>api.resolveMedia({chapter:{vip:true,pageUrl:"https://hongguoduanju.com/player/123456/900001"}}),
+    /未被官網標示為可公開播放/);
+}
+console.log("official website source module tests passed");
