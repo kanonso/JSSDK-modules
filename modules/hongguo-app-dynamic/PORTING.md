@@ -13,6 +13,12 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - `src/native/sm3.js`, `src/native/playback-v5.js`, and `src/native/playback-signature.js`: protocol hash/signature routines.
 - `src/native/sdk-playback.js`: playback result normalization, quality selection, and encrypted media handling.
 
+## Progress: first cryptographic primitive ported
+
+- `sm3.js` has been ported to Goja-compatible `Uint8Array` byte handling, with no Node `Buffer` or `BigInt` dependency.
+- Fixed GB/T 32905 test vectors for empty input and `abc` are included in `scripts/test_modules.cjs`.
+- This is only a primitive milestone; no App request signer or App endpoint is yet implemented, and the App source is not installable.
+
 ## Required Goja port work
 
 1. Port the App search and metadata signer into the synchronous Goja Host API. Do not copy Node `Buffer`, `crypto`, `zlib`, `axios`, Electron, timers, or Promise APIs into the module.
