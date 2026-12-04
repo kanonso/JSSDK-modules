@@ -155,4 +155,33 @@ function html(router, extra) {
     "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0");
 }
 
+
+
+{
+  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+  const bytesCode = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/bytes.js"), "utf8");
+  const host = {
+    utf8Encode: value => new Uint8Array(Buffer.from(value, "utf8")),
+    hexEncode: value => Buffer.from(value).toString("hex"),
+    md5: value => new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest())
+  };
+  const module = { exports:{} };
+  vm.runInNewContext("(function(module,exports,host){" + bytesCode + "\n})", {
+    Uint8Array, Uint32Array, ArrayBuffer, Number, Math, Error, TypeError, RangeError,
+    String, Object, Array, JSON, encodeURIComponent
+  })(module,module.exports,host);
+  const api = module.exports;
+  const packed = api.concatBytes(api.encodeProtoField(1, 210, "uint"),
+    api.encodeProtoField(2, "test_device_id"), api.encodeProtoField(3, new Uint8Array([1,2,3]), "bytes"));
+  assert.equal(host.hexEncode(packed), "08d201120e746573745f6465766963655f69641803010203");
+  const word = new Uint8Array(4);
+  api.write32BE(word,0,0x89abcdef);
+  assert.equal(api.read32BE(word,0),0x89abcdef);
+  api.write32LE(word,0,0x89abcdef);
+  assert.equal(api.read32LE(word,0),0x89abcdef);
+  assert.equal(api.md5Hex("abc"),"900150983cd24fb0d6963f7d28e17f72");
+  assert.equal(api.pythonUrlEncode({text:"中文 !*'()~ +&=%"}),
+    "text=%E4%B8%AD%E6%96%87%20%21*%27%28%29~%20%2B%26%3D%25");
+}
+
 console.log("official website and App crypto primitive tests passed");
