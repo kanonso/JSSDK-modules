@@ -236,14 +236,43 @@ func sourcePackHost(rt *goja.Runtime) *goja.Object {
 		if !ok { return nil, errors.New("exclusive expects a function") }
 		return callback(goja.Undefined())
 	})
-	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
-		response := rt.NewObject()
-		_ = response.Set("status", 404)
-		_ = response.Set("body", "")
-		_ = response.Set("blocked", false)
-		_ = response.Set("oversized", false)
-		return response
+	_ = host.Set("__fetchJSON", func(raw string) string {
+		*requests++
+		request := map[string]any{}
+		if err := json.Unmarshal([]byte(raw), &request); err != nil {
+			panic(rt.NewGoError(errors.New("test Host request JSON is invalid")))
+		}
+		address, _ := request["url"].(string)
+		headers, _ := request["headers"].(map[string]any)
+		body, _ := request["body"].(map[string]any)
+		for key := range headers {
+			if strings.EqualFold(key, "cookie") || strings.EqualFold(key, "authorization") {
+				panic(rt.NewGoError(errors.New("anonymous App request must not include account credentials")))
+			}
+		}
+		response := map[string]any{"status":200,"blocked":false,"oversized":false}
+		if strings.Contains(address, "log5-applog-lf.fqnovel.com") {
+			if len(body) < 100 {
+				panic(rt.NewGoError(errors.New("anonymous registration body unexpectedly small")))
+			}
+			response["body"] = `{"code":0,"device_id_str":"7000000000000000001","install_id_str":"7000000000000000002"}`
+		} else if strings.Contains(address, "/reading/bookapi/search/tab/v?") {
+			for _, name := range []string{"x-gorgon","x-helios","x-medusa","x-ladon","x-argus"} {
+				if headers[name] == nil || headers[name] == "" {
+					panic(rt.NewGoError(errors.New("missing signed App search header: "+name)))
+				}
+			}
+			response["body"] = `{"code":0,"search_tabs":[{"tab_type":11,"has_more":false,"search_id":"search-1","passback":"","next_offset":0,"data":[{"search_high_light":{"title":{"text":"測試短劇"}},"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"測試短劇","cover":"https://img.example/cover.jpg","episode_cnt":18,"series_intro":"測試描述"}]}]}]}`
+		} else {
+			panic(rt.NewGoError(errors.New("unexpected App Host URL: "+address)))
+		}
+		encoded, err := json.Marshal(response)
+		if err != nil { panic(rt.NewGoError(err)) }
+		return string(encoded)
 	})
+	if _, err := rt.RunString(`host.fetch = function(request) { return JSON.parse(host.__fetchJSON(JSON.stringify(request))); };`); err != nil {
+		panic(err)
+	}
 	return host
 }
 
