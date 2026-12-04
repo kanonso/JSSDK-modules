@@ -65,33 +65,33 @@ class HGBytes extends Uint8Array {
     }
     return host.utf8Decode(this);
   }
-  writeUInt32LE(value, offset) {
+  writeUInt32LE(value, offset = 0) {
     this[offset] = value; this[offset + 1] = value >>> 8;
     this[offset + 2] = value >>> 16; this[offset + 3] = value >>> 24;
     return offset + 4;
   }
-  writeUInt32BE(value, offset) {
+  writeUInt32BE(value, offset = 0) {
     this[offset] = value >>> 24; this[offset + 1] = value >>> 16;
     this[offset + 2] = value >>> 8; this[offset + 3] = value;
     return offset + 4;
   }
-  readUInt32LE(offset) {
+  readUInt32LE(offset = 0) {
     return (this[offset] | (this[offset + 1] << 8) | (this[offset + 2] << 16) | (this[offset + 3] << 24)) >>> 0;
   }
-  readUInt32BE(offset) {
+  readUInt32BE(offset = 0) {
     return ((this[offset] << 24) | (this[offset + 1] << 16) | (this[offset + 2] << 8) | this[offset + 3]) >>> 0;
   }
-  writeBigUInt64LE(value, offset) {
+  writeBigUInt64LE(value, offset = 0) {
     let n = BigInt.asUintN(64, BigInt(value));
     for (let i = 0; i < 8; i++) { this[offset + i] = Number(n & 255n); n >>= 8n; }
     return offset + 8;
   }
-  readBigUInt64LE(offset) {
+  readBigUInt64LE(offset = 0) {
     let n = 0n;
     for (let i = 7; i >= 0; i--) n = (n << 8n) | BigInt(this[offset + i]);
     return n;
   }
-  writeFloatLE(value, offset) {
+  writeFloatLE(value, offset = 0) {
     const view = new DataView(this.buffer, this.byteOffset, this.byteLength);
     view.setFloat32(offset, Number(value), true);
     return offset + 4;
