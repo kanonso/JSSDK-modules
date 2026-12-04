@@ -965,12 +965,13 @@ function gorgonInput(query, body, timestamp) {
   // A failed App search must stay failed; the official website is a separate
   // provider and must never be called as an implicit fallback.
   let websiteFallbackCalls=0;
-  const failureState={};
+  let appPrimaryCalls=0;
+  const failureProcessState={};
   const failureHost=Object.assign({},host,{
-    loadState:key=>failureState[key]||"",
-    saveState:(key,value)=>{failureState[key]=value;},
+    loadProcessState:key=>failureProcessState[key]||"",
+    saveProcessState:(key,value)=>{failureProcessState[key]=value;},
     fetchText:()=>{websiteFallbackCalls++;throw new Error("WEBSITE_MUST_NOT_BE_CALLED");},
-    fetch:()=>{throw new Error("APP_PRIMARY_SEARCH_FAILED");}
+    fetch:()=>{appPrimaryCalls++;throw new Error("APP_PRIMARY_SEARCH_FAILED");}
   });
   const failureModule={exports:{}};
   vm.runInNewContext("(function(module,exports,host){"+mainSource+"\\n})(module,module.exports,host);",{
@@ -982,6 +983,7 @@ function gorgonInput(query, body, timestamp) {
     ()=>failureModule.exports.search(1,"不觸發官網備援的測試詞"),
     /APP_PRIMARY_SEARCH_FAILED/
   );
+  assert.equal(appPrimaryCalls,1);
   assert.equal(websiteFallbackCalls,0);
   console.log("Unified Goja App entrypoint passed App-only search/catalog/detail/episode/playback/device-reset flow");
 }
