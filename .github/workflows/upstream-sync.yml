@@ -46,14 +46,18 @@ jobs:
           BRANCH="upstream-sync/${SHORT_SHA}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add upstream
-          git commit -m "chore: sync Hongguo upstream ${SHORT_SHA}"
-          git push origin "$BRANCH"
           if gh pr view "$BRANCH" --json number >/dev/null 2>&1; then
             echo "A review PR already exists for ${BRANCH}."
-          else
-            gh pr create --draft --base main --head "$BRANCH" \
-              --title "chore: review Hongguo upstream ${SHORT_SHA}" \
-              --body "Daily upstream snapshot refresh from jackotom/hongguo-drama. This PR updates source snapshots and the pinned upstream commit only. It does NOT auto-port code into the Goja adapters or publish/install a signed module. Review GPL-3.0 provenance, diff the upstream API/signature behavior, port required changes, run contract/integration tests, and obtain the offline ECDSA signature before releasing."
+            exit 0
           fi
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "A branch already exists for ${BRANCH}; creating its review PR."
+          else
+            git checkout -b "$BRANCH"
+            git add upstream
+            git commit -m "chore: sync Hongguo upstream ${SHORT_SHA}"
+            git push origin "$BRANCH"
+          fi
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "chore: review Hongguo upstream ${SHORT_SHA}" \
+            --body "Daily upstream snapshot refresh from jackotom/hongguo-drama. This PR updates source snapshots and the pinned upstream commit only. It does NOT auto-port code into the Goja adapters or publish/install a signed module. Review GPL-3.0 provenance, diff the upstream API/signature behavior, port required changes, run contract/integration tests, and obtain the offline ECDSA signature before releasing."
