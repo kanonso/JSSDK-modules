@@ -449,6 +449,9 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 		return jsUint8(rt, buffer.Bytes()), nil
 	})
 	_ = host.Set("aesCbcEncrypt", func(keyValue, ivValue, plainValue goja.Value) (goja.Value, error) {
+		if goja.IsUndefined(keyValue) || goja.IsNull(keyValue) { return nil, errors.New("test Host AES key argument is null") }
+		if goja.IsUndefined(ivValue) || goja.IsNull(ivValue) { return nil, errors.New("test Host AES IV argument is null") }
+		if goja.IsUndefined(plainValue) || goja.IsNull(plainValue) { return nil, errors.New("test Host AES data argument is null") }
 		key, iv, plain := bytesFromJS(rt, keyValue), bytesFromJS(rt, ivValue), bytesFromJS(rt, plainValue)
 		block, err := aes.NewCipher(key); if err != nil { return nil, err }
 		if len(iv) != aes.BlockSize || len(plain)%aes.BlockSize != 0 { return nil, errors.New("invalid CBC vector or size") }
@@ -458,21 +461,27 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 	})
 	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
 		*requests++
-		req := call.Argument(0).ToObject(rt)
+		requestValue := call.Argument(0)
+		if goja.IsUndefined(requestValue) || goja.IsNull(requestValue) { panic(rt.NewGoError(errors.New("test Host fetch received null request"))) }
+		req := requestValue.ToObject(rt)
 		address := req.Get("url").String()
 		response := rt.NewObject()
 		_ = response.Set("status", 200)
 		_ = response.Set("blocked", false)
 		_ = response.Set("oversized", false)
 		if strings.Contains(address, "log5-applog-lf.fqnovel.com") {
-			headers := req.Get("headers").ToObject(rt)
+			headersValue := req.Get("headers")
+			if goja.IsUndefined(headersValue) || goja.IsNull(headersValue) { panic(rt.NewGoError(errors.New("test Host registration headers are missing"))) }
+			headers := headersValue.ToObject(rt)
 			if headers.Get("Cookie").String() != "" || headers.Get("Authorization").String() != "" {
 				panic(rt.NewGoError(errors.New("anonymous registration must not include account credentials")))
 			}
 			if len(bytesFromJS(rt, req.Get("body"))) < 100 { panic(rt.NewGoError(errors.New("registration body unexpectedly small"))) }
 			_ = response.Set("body", `{"code":0,"device_id_str":"7000000000000000001","install_id_str":"7000000000000000002"}`)
 		} else if strings.Contains(address, "/reading/bookapi/search/tab/v?") {
-			headers := req.Get("headers").ToObject(rt)
+			headersValue := req.Get("headers")
+			if goja.IsUndefined(headersValue) || goja.IsNull(headersValue) { panic(rt.NewGoError(errors.New("test Host search headers are missing"))) }
+			headers := headersValue.ToObject(rt)
 			for _, name := range []string{"x-gorgon","x-helios","x-medusa","x-ladon","x-argus"} {
 				if headers.Get(name).String() == "" { panic(rt.NewGoError(errors.New("missing signed App search header: "+name))) }
 			}
