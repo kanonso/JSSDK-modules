@@ -39,8 +39,8 @@ func newHost(rt *goja.Runtime) *goja.Object {
 	_ = host.Set("utf8Encode", func(call goja.FunctionCall) goja.Value {
 		return jsBytes(rt, []byte(call.Argument(0).String()))
 	})
-	_ = host.Set("hexEncode", func(call goja.FunctionCall) string {
-		return hex.EncodeToString(bytesFromJS(rt, call.Argument(0)))
+	_ = host.Set("hexEncode", func(value goja.Value) string {
+		return hex.EncodeToString(bytesFromJS(rt, value))
 	})
 	_ = host.Set("source", "hongguo-app-dynamic")
 	_ = host.Set("dramaId", func(id string) string { return "hongguo-app-dynamic:" + id })
