@@ -27,9 +27,9 @@ def remove_factory(bundle: str, name: str) -> str:
     start = bundle.find(marker)
     if start < 0:
         return bundle
-    end = bundle.find("\\n\\n};\\n", start)
+    end = bundle.find("\n\n};\n", start)
     if end < 0:
-        end = bundle.find("\\n\\n};\\n\\nfunction __createLoader", start)
+        end = bundle.find("\n\n};\n\nfunction __createLoader", start)
     if end < 0:
         raise SystemExit(f"missing factory terminator: {name}")
     return bundle[:start] + bundle[end + 5:]
