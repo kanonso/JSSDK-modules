@@ -26,3 +26,14 @@ jobs:
 
       - name: Validate module source and mocked Host contract
         run: python3 scripts/validate_sources.py
+
+      - name: Set up Go for the actual Goja runtime tests
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.10'
+          cache: true
+          cache-dependency-path: tests/goja/go.mod
+
+      - name: Run module tests in Goja
+        working-directory: tests/goja
+        run: go test -v ./...
