@@ -491,3 +491,80 @@ function gorgonInput(query, body, timestamp) {
   assert.ok(actual.headers["x-medusa"]);
   console.log("Goja-compatible App search signer matches upstream URL and signature headers");
 }
+
+
+{
+  const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+  const zlib = require("node:zlib");
+  const load = (relative, host) => {
+    const source = fs.readFileSync(path.join(__dirname, relative), "utf8");
+    const module = { exports:{} };
+    vm.runInNewContext("(function(module,exports,host){" + source + "\n})(module,module.exports,host);", {
+      module, host, Uint8Array, Uint32Array, ArrayBuffer, DataView, BigInt, Date, Math,
+      Map, Set, Object, Array, String, Number, RegExp, Error, TypeError, RangeError, JSON, encodeURIComponent
+    });
+    return module.exports;
+  };
+  const requests = [];
+  let randomCounter = 0;
+  const host = {
+    source:"hongguo-app-dynamic",
+    dramaId:id=>"hongguo-app-dynamic:"+id,
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    utf8Decode:value=>Buffer.from(value).toString("utf8"),
+    hexEncode:value=>Buffer.from(value).toString("hex"),
+    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
+    base64Encode:value=>Buffer.from(value).toString("base64"),
+    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
+    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    sha512:value=>new Uint8Array(crypto.createHash("sha512").update(Buffer.from(value)).digest()),
+    randomBytes:size=>new Uint8Array(Buffer.alloc(size,++randomCounter)),
+    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
+    aesCbcEncrypt:(key,iv,data)=>{
+      const cipher=crypto.createCipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));
+      cipher.setAutoPadding(false);
+      return new Uint8Array(Buffer.concat([cipher.update(Buffer.from(data)),cipher.final()]));
+    },
+    fetch(request) {
+      requests.push(request);
+      if (request.url.startsWith("https://log5-applog-lf.fqnovel.com/")) {
+        return {status:200,blocked:false,oversized:false,body:JSON.stringify({
+          code:0,device_id_str:"7000000000000000001",install_id_str:"7000000000000000002"
+        })};
+      }
+      return {status:200,blocked:false,oversized:false,body:JSON.stringify({
+        code:0,search_tabs:[{tab_type:11,has_more:false,search_id:"search-1",passback:"",next_offset:0,
+          data:[{search_high_light:{title:{text:"測試短劇"}},video_data:[{
+            series_id:"1234567890123456789",content_type:1004,title:"測試短劇",
+            cover:"https://img.example/cover.jpg",episode_cnt:18,series_intro:"測試描述"
+          }]}]}]
+      })};
+    }
+  };
+  const signer=load("../modules/hongguo-app-dynamic/search-signature.js",host);
+  const parser=load("../modules/hongguo-app-dynamic/search.js",host);
+  const device=load("../modules/hongguo-app-dynamic/device.js",host);
+  const clientModule=load("../modules/hongguo-app-dynamic/app-client.js",host);
+  const client=clientModule.createAppSearchClient(host,signer,parser,device);
+  const result=client.search(1,"測試短劇",null);
+  assert.equal(requests.length,2);
+  assert.match(requests[0].url,/log5-applog-lf\.fqnovel\.com\/service\/2\/device_register/);
+  assert.equal(requests[0].method,"POST");
+  assert.ok(requests[0].body instanceof Uint8Array);
+  assert.equal(Object.keys(requests[0].headers).some(key=>/cookie|authorization/i.test(key)),false);
+  assert.match(requests[1].url,/api5-normal-sinfonlinea\.fqnovel\.com\/reading\/bookapi\/search\/tab\/v\?/);
+  assert.equal(requests[1].method,"GET");
+  assert.ok(requests[1].headers["x-gorgon"]);
+  assert.ok(requests[1].headers["x-helios"]);
+  assert.ok(requests[1].headers["x-medusa"]);
+  assert.equal(result.items.length,1);
+  assert.equal(result.items[0].sourceId,"1234567890123456789");
+  assert.equal(result.items[0].title,"測試短劇");
+  assert.equal(client.suggest("測").items[0],"測試短劇");
+  assert.equal(client.suggest("測").remote,false);
+  assert.equal(client.search(1,"測試短劇",null).items.length,1);
+  assert.equal(requests.length,2,"identical searches should use the short in-memory cache");
+  client.reset();
+  assert.deepEqual(client.suggest("").items,[]);
+  console.log("anonymous App registration and signed search Host flow passed");
+}
