@@ -20,8 +20,20 @@ FACTORIES = {
     "detail-client": ROOT / "modules/hongguo-app-dynamic/detail-client.js",
     "playback-v5": ROOT / "modules/hongguo-app-dynamic/playback-v5.js",
     "playback-client": ROOT / "modules/hongguo-app-dynamic/playback-client.js",
-    "official-web": ROOT / "modules/hongguo-official-web/main.js",
 }
+
+def remove_factory(bundle: str, name: str) -> str:
+    marker = f'__factories["{name}"]=function(module,exports,host,moduleLoad){{'
+    start = bundle.find(marker)
+    if start < 0:
+        return bundle
+    end = bundle.find("\\n\\n};\\n", start)
+    if end < 0:
+        end = bundle.find("\\n\\n};\\n\\nfunction __createLoader", start)
+    if end < 0:
+        raise SystemExit(f"missing factory terminator: {name}")
+    return bundle[:start] + bundle[end + 5:]
+
 
 def replace_factory(bundle: str, name: str, source: str) -> str:
     marker = f'__factories["{name}"]=function(module,exports,host,moduleLoad){{'
@@ -38,6 +50,9 @@ def replace_factory(bundle: str, name: str, source: str) -> str:
 
 def build() -> str:
     bundle = BUNDLE.read_text(encoding="utf-8")
+    # The official website is a separately installed provider module. It must
+    # never be embedded into the App provider as a hidden fallback.
+    bundle = remove_factory(bundle, "official-web")
     for name, path in FACTORIES.items():
         bundle = replace_factory(bundle, name, path.read_text(encoding="utf-8"))
     return bundle
