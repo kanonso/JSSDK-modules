@@ -393,7 +393,7 @@ console.log("official App dynamic strategy policy-pack tests passed");
   const prefix = upstream.slice(start, split);
   const parser = upstream.slice(split, signStart);
   const signer = upstream.slice(signStart, signEnd);
-  const upstreamCode = prefix + parser + signer + "\nmodule.exports = { signedSearchRequest, branchOf };";
+  const upstreamCode = prefix + parser + signer + "\nmodule.exports = { signedSearchRequest, branchOf, sm3 };";
   const fixedNow = 1800000000000;
   class FixedDate extends Date { static now() { return fixedNow; } }
   const fixedMath = Object.create(Math);
@@ -452,6 +452,12 @@ console.log("official App dynamic strategy policy-pack tests passed");
   const args = { keyword:"測試短劇 !*'()", page:1, cursor:null, identity };
   const expected = upstreamModule.exports.signedSearchRequest(args);
   const actual = portModule.exports.signedSearchRequest(args);
+  const expectedQuery = new URL(expected.url).search.slice(1);
+  const expectedSM3 = upstreamModule.exports.sm3(expectedQuery);
+  const actualSM3 = portModule.exports.sm3(expectedQuery);
+  assert.equal(Buffer.from(actualSM3).toString("hex"), Buffer.from(expectedSM3).toString("hex"), "App search query SM3 must match upstream");
+  assert.equal(portModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)),
+    upstreamModule.exports.branchOf(expected.url, null, Math.floor(fixedNow / 1000)), "App search branch must match upstream");
   assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)));
   assert.equal(portModule.exports.branchOf(actual.url, null, Math.floor(fixedNow / 1000)), 0);
   assert.ok(actual.headers["x-gorgon"]);
