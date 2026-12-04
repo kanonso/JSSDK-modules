@@ -10,9 +10,10 @@ const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const CATEGORIES = [
   { id: "real-drama", name: "真人短劇" },
   { id: "comic-drama", name: "漫劇" },
+  { id: "comic", name: "漫劇（相容分類）" },
   { id: "ai-drama", name: "AI 短劇" }
 ];
-const VALID_CATEGORIES = ["real-drama", "comic-drama", "ai-drama"];
+const VALID_CATEGORIES = ["real-drama", "comic-drama", "comic", "ai-drama"];
 const RANKINGS = ["hot-drama", "hot-real-drama", "hot-comic-drama", "hot-ai-drama"];
 const SEARCH_LIMIT = 50;
 const PAGE_LIMIT = 8 * 1024 * 1024;
@@ -359,11 +360,15 @@ function parseVideoObject(html, seriesId, vid) {
     try { video = JSON.parse(match[2]); } catch (_) { continue; }
     if (!video || video["@type"] !== "VideoObject") continue;
     const playerUrl = urlHost(video.url);
+    const mediaAddress = urlHost(String(video.contentUrl || ""));
     const media = allowedMediaUrl(String(video.contentUrl || ""));
     const expected = SITE + "/player/" + seriesId + "/" + vid;
+    const exactPlayer = playerUrl && playerUrl.href === expected;
+    const canonicalPlayer = playerUrl && playerUrl.href === SITE + "/player/" + seriesId &&
+      mediaAddress && mediaAddress.path.indexOf("/video/public/" + vid + "/") === 0;
     if (!playerUrl || playerUrl.scheme !== "https" || playerUrl.hostname !== "hongguoduanju.com" ||
-        playerUrl.href !== expected || !media) continue;
-    if (video["@id"] && video["@id"] !== expected) continue;
+        (!exactPlayer && !canonicalPlayer) || !media) continue;
+    if (video["@id"] && video["@id"] !== expected && video["@id"] !== playerUrl.href) continue;
     return media;
   }
   return "";
