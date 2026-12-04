@@ -42,7 +42,9 @@ def replace_factory(bundle: str, name: str, source: str) -> str:
         raise SystemExit(f"missing factory: {name}")
     end = bundle.find("\n\n};\n__factories[", start)
     if end < 0:
-        end = bundle.find("\n\n};\n\nfunction __createLoader", start)
+        end = bundle.find("\n\n};\nfunction __createLoader", start)
+    if end < 0:
+        end = bundle.find("\n\n};", start)
     if end < 0:
         raise SystemExit(f"missing factory terminator: {name}")
     replacement = marker + "\n" + source.rstrip() + "\n\n};"
