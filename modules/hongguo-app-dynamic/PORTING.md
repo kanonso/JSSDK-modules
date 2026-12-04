@@ -45,10 +45,11 @@ The upstream implementation is derived from `jackotom/hongguo-drama` and remains
    - Protected/encrypted streams without a supported content-key hand-off are rejected instead of being labelled playable.
    - HTTP 403/429 and explicit access denial are not bypassed by switching sources.
 
-6. **Official website fallback**
-   - The public website adapter is bundled as a separate helper and used only for publicly accessible categories, search, details and SEO-declared public media.
-   - It validates the official page's series/episode identity and media host.
-   - It rejects VIP/protected playback and does not attempt to bypass login, encryption or access restrictions.
+6. **Provider isolation**
+   - The App provider only calls the official App dynamic strategy and its own signed endpoints.
+   - It never switches to the official website, another installed JS source or SDK Helper when search, detail, rankings or playback fails.
+   - The public website is a separate `hongguo-official-web` provider with its own module ID and runtime state. The JSSDK user selects it explicitly for search, or playback ordering invokes it as a separate resolver.
+   - An App 403/429, unsupported rendition, missing content key or other error is returned as an App-source diagnostic. The JSSDK playback coordinator may then attempt the next enabled playback resolver only because the user enabled that separate playback policy.
 
 7. **Dynamic source policy**
    - The policy client accepts signed data only; it never downloads or executes remote JavaScript.
