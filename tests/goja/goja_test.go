@@ -2,6 +2,10 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha512"
 	"crypto/ed25519"
 	"errors"
 	"crypto/md5"
@@ -408,4 +412,114 @@ func TestAppSearchSignerInGoja(t *testing.T) {
 		if headers.Get(name).String() == "" { t.Errorf("App search header %s is empty", name) }
 	}
 	if headers.Get("User-Agent").String() == "" { t.Error("App search User-Agent is missing") }
+}
+
+
+func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
+	host := rt.NewObject()
+	_ = host.Set("source", "hongguo-app-dynamic")
+	_ = host.Set("dramaId", func(id string) string { return "hongguo-app-dynamic:" + id })
+	_ = host.Set("utf8Encode", func(value string) goja.Value { return jsBytes(rt, []byte(value)) })
+	_ = host.Set("utf8Decode", func(value goja.Value) string { return string(bytesFromJS(rt, value)) })
+	_ = host.Set("hexEncode", func(value goja.Value) string { return hex.EncodeToString(bytesFromJS(rt, value)) })
+	_ = host.Set("hexDecode", func(value string) (goja.Value, error) {
+		decoded, err := hex.DecodeString(value); if err != nil { return nil, err }; return jsBytes(rt, decoded), nil
+	})
+	_ = host.Set("base64Encode", func(value goja.Value) string { return base64.StdEncoding.EncodeToString(bytesFromJS(rt, value)) })
+	_ = host.Set("base64Decode", func(value string) (goja.Value, error) {
+		decoded, err := base64.StdEncoding.DecodeString(value); if err != nil { return nil, err }; return jsBytes(rt, decoded), nil
+	})
+	_ = host.Set("md5", func(value goja.Value) goja.Value { sum := md5.Sum(bytesFromJS(rt, value)); return jsBytes(rt, sum[:]) })
+	_ = host.Set("sha512", func(value goja.Value) goja.Value { sum := sha512.Sum512(bytesFromJS(rt, value)); return jsBytes(rt, sum[:]) })
+	_ = host.Set("randomBytes", func(size int) (goja.Value, error) {
+		if size < 0 || size > 1024 { return nil, errors.New("random size out of range") }
+		return jsBytes(rt, bytes.Repeat([]byte{0x23}, size)), nil
+	})
+	_ = host.Set("gzip", func(value goja.Value) (goja.Value, error) {
+		var buffer bytes.Buffer
+		writer := gzip.NewWriter(&buffer)
+		if _, err := writer.Write(bytesFromJS(rt, value)); err != nil { return nil, err }
+		if err := writer.Close(); err != nil { return nil, err }
+		return jsBytes(rt, buffer.Bytes()), nil
+	})
+	_ = host.Set("aesCbcEncrypt", func(keyValue, ivValue, plainValue goja.Value) (goja.Value, error) {
+		key, iv, plain := bytesFromJS(rt, keyValue), bytesFromJS(rt, ivValue), bytesFromJS(rt, plainValue)
+		block, err := aes.NewCipher(key); if err != nil { return nil, err }
+		if len(iv) != aes.BlockSize || len(plain)%aes.BlockSize != 0 { return nil, errors.New("invalid CBC vector or size") }
+		encrypted := append([]byte(nil), plain...)
+		cipher.NewCBCEncrypter(block, iv).CryptBlocks(encrypted, encrypted)
+		return jsBytes(rt, encrypted), nil
+	})
+	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
+		*requests++
+		req := call.Argument(0).ToObject(rt)
+		address := req.Get("url").String()
+		response := rt.NewObject()
+		_ = response.Set("status", 200)
+		_ = response.Set("blocked", false)
+		_ = response.Set("oversized", false)
+		if strings.Contains(address, "log5-applog-lf.fqnovel.com") {
+			headers := req.Get("headers").ToObject(rt)
+			if headers.Get("Cookie").String() != "" || headers.Get("Authorization").String() != "" {
+				panic(rt.NewGoError(errors.New("anonymous registration must not include account credentials")))
+			}
+			if len(bytesFromJS(rt, req.Get("body"))) < 100 { panic(rt.NewGoError(errors.New("registration body unexpectedly small"))) }
+			_ = response.Set("body", `{"code":0,"device_id_str":"7000000000000000001","install_id_str":"7000000000000000002"}`)
+		} else if strings.Contains(address, "/reading/bookapi/search/tab/v?") {
+			headers := req.Get("headers").ToObject(rt)
+			for _, name := range []string{"x-gorgon","x-helios","x-medusa","x-ladon","x-argus"} {
+				if headers.Get(name).String() == "" { panic(rt.NewGoError(errors.New("missing signed App search header: "+name))) }
+			}
+			if headers.Get("Cookie").String() != "" || headers.Get("Authorization").String() != "" {
+				panic(rt.NewGoError(errors.New("anonymous search must not include account credentials")))
+			}
+			_ = response.Set("body", `{"code":0,"search_tabs":[{"tab_type":11,"has_more":false,"search_id":"search-1","passback":"","next_offset":0,"data":[{"search_high_light":{"title":{"text":"測試短劇"}},"video_data":[{"series_id":"1234567890123456789","content_type":1004,"title":"測試短劇","cover":"https://img.example/cover.jpg","episode_cnt":18,"series_intro":"測試描述"}]}]}]}`)
+		} else {
+			panic(rt.NewGoError(errors.New("unexpected App host URL: "+address)))
+		}
+		return response
+	})
+	return host
+}
+
+func loadModuleWithHost(t *testing.T, rt *goja.Runtime, relativePath string, host *goja.Object) *goja.Object {
+	t.Helper()
+	code, err := os.ReadFile(relativePath); if err != nil { t.Fatal(err) }
+	module := rt.NewObject(); exports := rt.NewObject(); _ = module.Set("exports", exports)
+	_ = rt.Set("module", module); _ = rt.Set("host", host)
+	wrapped := "(function(module,exports,host){" + string(code) + "
+})(module,module.exports,host);"
+	if _, err := rt.RunString(wrapped); err != nil { t.Fatalf("execute %s in Goja: %v", relativePath, err) }
+	return module.Get("exports").ToObject(rt)
+}
+
+func TestAnonymousAppSearchClientInGoja(t *testing.T) {
+	rt := goja.New()
+	requests := 0
+	host := newAppSearchHost(rt, &requests)
+	signer := loadModuleWithHost(t, rt, "../../modules/hongguo-app-dynamic/search-signature.js", host)
+	parser := loadModuleWithHost(t, rt, "../../modules/hongguo-app-dynamic/search.js", host)
+	device := loadModuleWithHost(t, rt, "../../modules/hongguo-app-dynamic/device.js", host)
+	clientModule := loadModuleWithHost(t, rt, "../../modules/hongguo-app-dynamic/app-client.js", host)
+	create, ok := goja.AssertFunction(clientModule.Get("createAppSearchClient"))
+	if !ok { t.Fatal("createAppSearchClient export is missing") }
+	clientValue, err := create(goja.Undefined(), host, signer, parser, device)
+	if err != nil { t.Fatalf("create App search client: %v", err) }
+	client := clientValue.ToObject(rt)
+	search, ok := goja.AssertFunction(client.Get("search"))
+	if !ok { t.Fatal("App search method is missing") }
+	result, err := search(client, rt.ToValue(1), rt.ToValue("測試短劇"), goja.Null())
+	if err != nil { t.Fatalf("App search flow in Goja: %v", err) }
+	if requests != 2 { t.Fatalf("Host request count = %d, want registration + search", requests) }
+	items := result.ToObject(rt).Get("items").ToObject(rt)
+	if items.Get("length").ToInteger() != 1 { t.Fatalf("App result count = %d", items.Get("length").ToInteger()) }
+	item := items.Get("0").ToObject(rt)
+	if item.Get("sourceId").String() != "1234567890123456789" { t.Fatalf("App source ID = %s", item.Get("sourceId").String()) }
+	if item.Get("title").String() != "測試短劇" { t.Fatalf("App title = %s", item.Get("title").String()) }
+	suggest, ok := goja.AssertFunction(client.Get("suggest"))
+	if !ok { t.Fatal("App local suggestion method is missing") }
+	suggestionValue, err := suggest(client, rt.ToValue("測"))
+	if err != nil { t.Fatal(err) }
+	suggestions := suggestionValue.ToObject(rt)
+	if suggestions.Get("remote").ToBoolean() { t.Fatal("local search history must not be labelled as remote suggestions") }
 }
