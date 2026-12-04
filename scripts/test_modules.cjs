@@ -132,4 +132,27 @@ function html(router, extra) {
   assert.deepEqual(Array.from(result.items[0].drama.tags),["都市","愛情"]);
 }
 
-console.log("official website source module tests passed");
+
+
+{
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const sm3Code = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/sm3.js"), "utf8");
+  const host = {
+    utf8Encode: value => new Uint8Array(Buffer.from(value, "utf8")),
+    hexEncode: value => Buffer.from(value).toString("hex")
+  };
+  const module = { exports:{} };
+  vm.runInNewContext("(function(module,exports,host){" + sm3Code + "\n})", {
+    Uint8Array, Uint32Array, Number, Math, Error, String, Object, Array, JSON
+  })(module,module.exports,host);
+  const sm3 = module.exports.sm3;
+  assert.equal(host.hexEncode(sm3("abc")),
+    "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0");
+  assert.equal(host.hexEncode(sm3("")),
+    "1ab21d8355cfa17f8e61194831e81a8f22bec8c728fefb747ed035eb5082aa2b");
+  assert.equal(host.hexEncode(sm3(new Uint8Array([0x61,0x62,0x63]))),
+    "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0");
+}
+
+console.log("official website and App crypto primitive tests passed");
