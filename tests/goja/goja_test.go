@@ -622,3 +622,71 @@ func TestUnifiedAppModuleInGoja(t *testing.T) {
 	if !registered.ToBoolean() { t.Fatal("devices(true) should register a fresh anonymous device") }
 	if requests < 7 { t.Fatalf("Goja Host request count = %d, want search/detail/playback and re-register",requests) }
 }
+
+
+func TestHongguoJSIndependentProviderInGoja(t *testing.T) {
+	rt := goja.New()
+	requests := 0
+	host := newAppSearchHost(rt, &requests)
+	if err := host.Set("source", "hongguo-js"); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Set("dramaId", func(id string) string { return "hongguo-js:" + id }); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Set("chapterId", func(series, video string) string {
+		return "hongguo-js:" + series + ":" + video
+	}); err != nil {
+		t.Fatal(err)
+	}
+	websiteCalls := 0
+	if err := host.Set("fetchText", func(call goja.FunctionCall) *goja.Object {
+		websiteCalls++
+		response := rt.NewObject()
+		_ = response.Set("body", "")
+		_ = response.Set("url", "")
+		return response
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	exports := loadModuleWithHost(t, rt, "../../modules/hongguo-js/main.js", host)
+	call := func(name string, args ...goja.Value) goja.Value {
+		t.Helper()
+		fn, ok := goja.AssertFunction(exports.Get(name))
+		if !ok {
+			t.Fatalf("Hongguo JS export %q is missing", name)
+		}
+		value, err := fn(goja.Undefined(), args...)
+		if err != nil {
+			t.Fatalf("Hongguo JS %s failed in Goja: %v", name, err)
+		}
+		return value
+	}
+
+	categories := call("categories", rt.ToValue(false)).ToObject(rt)
+	if categories.Get("length").ToInteger() == 0 {
+		t.Fatal("Hongguo JS public categories are empty")
+	}
+	found := call("search", rt.ToValue(1), rt.ToValue("測試短劇")).ToObject(rt)
+	items := found.Get("items").ToObject(rt)
+	if items.Get("length").ToInteger() != 1 {
+		t.Fatalf("Hongguo JS search result count = %d", items.Get("length").ToInteger())
+	}
+	first := items.Get("0").ToObject(rt)
+	if got := first.Get("source").String(); got != "hongguo-js" {
+		t.Fatalf("Hongguo JS result source = %q", got)
+	}
+	if got := first.Get("id").String(); got != "hongguo-js:1234567890123456789" {
+		t.Fatalf("Hongguo JS result ID = %q", got)
+	}
+	if got := first.Get("sourceId").String(); got != "1234567890123456789" {
+		t.Fatalf("Hongguo JS upstream ID = %q", got)
+	}
+	if websiteCalls != 0 {
+		t.Fatalf("App search made %d website requests; search must remain App-only", websiteCalls)
+	}
+	if requests < 2 {
+		t.Fatalf("App Host request count = %d, want anonymous registration + search", requests)
+	}
+}
