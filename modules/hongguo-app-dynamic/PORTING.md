@@ -17,7 +17,8 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 
 - `sm3.js` has been ported to Goja-compatible `Uint8Array` byte handling, with no Node `Buffer` or `BigInt` dependency.
 - `bytes.js` provides Goja-safe byte concatenation, big/little-endian words, protobuf varints/fields, Python-compatible query encoding, and MD5 through Host crypto.
-- Fixed GB/T 32905 and byte/protobuf/query-encoding vectors are included in `scripts/test_modules.cjs`.
+- `search.js` ports App search response normalization, including album/series identity, HEIC cover filtering, 64-bit IDs retained as strings, and pagination cursors.
+- Fixed GB/T 32905 and byte/protobuf/query-encoding vectors plus App search fixtures are covered by both Node contract tests and Goja runtime tests.
 - This is only a primitive milestone; no App request signer or App endpoint is yet implemented, and the App source is not installable.
 
 ## Progress: signed dynamic-policy client ported
