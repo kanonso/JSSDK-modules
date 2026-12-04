@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
+	"io"
 	"os"
 	"strconv"
 	"strings"
