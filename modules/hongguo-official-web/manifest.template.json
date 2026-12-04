@@ -9,8 +9,11 @@
   "entryPoint": "main.js",
   "allowedDomains": [
     "hongguoduanju.com",
+    "fqnovelvod.com",
     "*.fqnovelvod.com",
+    "qznovelvod.com",
     "*.qznovelvod.com",
+    "douyinvod.com",
     "*.douyinvod.com"
   ],
   "capabilities": [
