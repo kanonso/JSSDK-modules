@@ -553,7 +553,7 @@ function signedMetadataRequest(apiPath, values = {}, payload = null) {
     }
     const device = apiPath === '/novel/player/album_detail/v1/'
         ? { ...metadataDevice, iid: localId(), device_id: localId() } : metadataDevice;
-    const body = payload === null ? null : Buffer.from(JSON.stringify(payload));
+    const body = payload === null ? null : HGBytes.from(JSON.stringify(payload));
     const khronos = Math.floor(Date.now() / 1000), ticketBase = Date.now();
     let query, url, requestTicket;
     for (let n = 0; n < 128; n += 1) {
