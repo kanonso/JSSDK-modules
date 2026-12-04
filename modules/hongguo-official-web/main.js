@@ -171,13 +171,13 @@ function decodeHtml(value) {
   return String(value || "").replace(/&(?:amp|lt|gt|quot|apos|#39|#0?39);/g, entity => {
     const map = {"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&apos;":"'","&#39;":"'","&#039;":"'","&#039;":"'"}; 
     return map[entity] || entity;
-  }).replace(/&#(\\d+);/g, (_m, code) => String.fromCodePoint(Number(code)))
+  }).replace(/&#(\d+);/g, (_m, code) => String.fromCodePoint(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_m, code) => String.fromCodePoint(parseInt(code, 16)));
 }
 function parseRanking(html, category, page) {
   const content = String(html || "");
   let data = null;
-  for (const script of content.matchAll(/<script\\b([^>]*)>/gi)) {
+  for (const script of content.matchAll(/<script\b([^>]*)>/gi)) {
     if (!/data-fn-name=["']mergeLoaderData["']/.test(script[1])) continue;
     const encoded = /data-fn-args=(?:"([^"]*)"|'([^']*)')/.exec(script[1]);
     if (!encoded) continue;
@@ -211,25 +211,25 @@ function parseRanking(html, category, page) {
   let items = data && data.isSuccess !== false && Array.isArray(data.rankList)
     ? data.rankList.map(normalize).filter(Boolean) : [];
   if (!items.length) {
-    for (const match of content.matchAll(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/gi)) {
+    for (const match of content.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)) {
       const article = match[1];
-      const heading = /<h2\\b[^>]*\\bid=["']rank-title-(\\d+)["'][^>]*>([\\s\\S]*?)<\\/h2>/i.exec(article);
+      const heading = /<h2\b[^>]*\bid=["']rank-title-(\d+)["'][^>]*>([\s\S]*?)<\/h2>/i.exec(article);
       if (!heading || article.indexOf("/detail?series_id=" + heading[1]) < 0) continue;
-      const img = /<img\\b[^>]*\\bsrc=(?:"([^"]*)"|'([^']*)')/i.exec(article);
-      const tagBlock = /<p\\b[^>]*class=["'][^"']*pc-categories-[^"']*["'][^>]*>([\\s\\S]*?)<\\/p>/i.exec(article);
-      const tags = tagBlock ? Array.from(tagBlock[1].matchAll(/<span\\b[^>]*>([\\s\\S]*?)<\\/span>/gi), tag => text(tag[1])) : [];
+      const img = /<img\b[^>]*\bsrc=(?:"([^"]*)"|'([^']*)')/i.exec(article);
+      const tagBlock = /<p\b[^>]*class=["'][^"']*pc-categories-[^"']*["'][^>]*>([\s\S]*?)<\/p>/i.exec(article);
+      const tags = tagBlock ? Array.from(tagBlock[1].matchAll(/<span\b[^>]*>([\s\S]*?)<\/span>/gi), tag => text(tag[1])) : [];
       const plain = text(article);
-      const heat = /[\\d.,]+\\s*[万亿]?\\s*热度/.exec(plain);
+      const heat = /[\d.,]+\s*[万亿]?\s*热度/.exec(plain);
       const item = normalize({
         seriesId: heading[1], title: decodeHtml(heading[2]),
-        rank: /<span\\b[^>]*>\\s*(\\d+)\\s*<\\/span>/i.exec(article)?.[1],
+        rank: /<span\b[^>]*>\s*(\d+)\s*<\/span>/i.exec(article)?.[1],
         heatText: heat ? heat[0] : "", cover: decodeHtml(img && (img[1] || img[2]) || ""), tags
       });
       if (item) items.push(item);
     }
   }
   if (!items.length) fail("紅果官網榜單資料無法識別");
-  const nav = /<nav\\b[^>]*aria-label=["']榜单分页["'][^>]*>([\\s\\S]*?)<\\/nav>/i.exec(content);
+  const nav = /<nav\b[^>]*aria-label=["']榜单分页["'][^>]*>([\s\S]*?)<\/nav>/i.exec(content);
   const pages = [];
   if (nav) {
     for (const link of nav[1].matchAll(/href=["']([^"']+)["']/g)) {
@@ -238,7 +238,7 @@ function parseRanking(html, category, page) {
         if (parsed.scheme === "https" && parsed.hostname === "hongguoduanju.com" &&
             parsed.path === "/rank/" + category) {
           const query = parsed.query || "";
-          const next = /(?:^|&)page=(\\d+)/.exec(query);
+          const next = /(?:^|&)page=(\d+)/.exec(query);
           pages.push(next ? Number(next[1]) : 1);
         }
       } catch (_) { /* Ignore invalid external pagination links. */ }
