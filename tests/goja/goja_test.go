@@ -199,10 +199,10 @@ func sourcePackHost(rt *goja.Runtime) *goja.Object {
 	_ = host.Set("utf8Decode", func(call goja.FunctionCall) string {
 		return string(bytesFromJS(rt, call.Argument(0)))
 	})
-	_ = host.Set("verifyEd25519", func(call goja.FunctionCall) bool {
-		publicKey := bytesFromJS(rt, call.Argument(0))
-		message := bytesFromJS(rt, call.Argument(1))
-		signature := bytesFromJS(rt, call.Argument(2))
+	_ = host.Set("verifyEd25519", func(publicKeyValue, messageValue, signatureValue goja.Value) bool {
+		publicKey := bytesFromJS(rt, publicKeyValue)
+		message := bytesFromJS(rt, messageValue)
+		signature := bytesFromJS(rt, signatureValue)
 		if len(publicKey) != ed25519.PublicKeySize || len(signature) != ed25519.SignatureSize { return false }
 		return ed25519.Verify(ed25519.PublicKey(publicKey), message, signature)
 	})
