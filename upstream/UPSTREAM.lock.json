@@ -6,20 +6,26 @@
   "license": "GPL-3.0-only",
   "trackedFiles": [
     "LICENSE",
+    "source-packs/hongguo-playback.pack.json",
+    "source-packs/hongguo-playback.payload.json",
     "src/native/app-source.js",
-    "src/native/hongguo-app-search.js",
+    "src/native/catalog.js",
+    "src/native/fixtures/playback-v5-vectors/README.md",
+    "src/native/fixtures/playback-v5-vectors/signing-v5-carrier.json",
+    "src/native/fixtures/playback-v5-vectors/signing-v5-f13.json",
     "src/native/hongguo-app-catalog.js",
     "src/native/hongguo-app-new.js",
+    "src/native/hongguo-app-search.js",
+    "src/native/hongguo-app-search.test.cjs",
     "src/native/hongguo-search.js",
-    "src/native/catalog.js",
     "src/native/hongguo.js",
     "src/native/playback-device.js",
-    "src/native/source-policy.js",
     "src/native/playback-signature.js",
+    "src/native/playback-signature.test.cjs",
     "src/native/playback-v5.js",
-    "src/native/sm3.js",
+    "src/native/playback-v5.test.cjs",
     "src/native/sdk-playback.js",
-    "source-packs/hongguo-playback.pack.json",
-    "source-packs/hongguo-playback.payload.json"
+    "src/native/sm3.js",
+    "src/native/source-policy.js"
   ]
 }
