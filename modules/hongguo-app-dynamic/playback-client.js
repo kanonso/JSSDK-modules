@@ -27,7 +27,11 @@ function validateHttps(raw,domains){
 }
 function parseJson(response,label){
   if(!response||response.blocked||response.oversized) throw appError(label+" 請求遭封鎖或超過大小限制","APP_BLOCKED");
-  if(Number(response.status)!==200) throw appError(label+" 請求失敗（HTTP "+Number(response.status||0)+"）","APP_HTTP");
+  if(Number(response.status)!==200) {
+    const error=appError(label+" 請求失敗（HTTP "+Number(response.status||0)+"）","APP_HTTP");
+    error.status=Number(response.status||0);
+    throw error;
+  }
   try{
     const raw=String(response.body||"");
     return JSON.parse(typeof host.preserveIntegers==="function"?host.preserveIntegers(raw):raw);
@@ -142,7 +146,7 @@ function parseRenditions(info,vid,quality){
     const resolution=Math.min(...pair);
     const descriptor=String(item.quality_desc||item.definition||meta.definition||item.height||item.vheight||"");
     const pixels=resolution||Number((descriptor.match(/\d+/)||[])[0]||0);
-    if(rank<3) rows.push({item,codec:codec==="bytevc1"?"hevc":codec,rank,width:pair[0],height:pair[1],pixels,descriptor});
+    if(rank<2) rows.push({item,codec:codec==="bytevc1"?"hevc":codec,rank,width:pair[0],height:pair[1],pixels,descriptor});
   }
   const min=quality==="auto"?0:Number.parseInt(quality,10);
   const available=rows.filter(row=>quality==="auto"||row.width>0&&row.height>0&&row.pixels>=min);
@@ -159,10 +163,13 @@ function parseRenditions(info,vid,quality){
   for(const row of sameTier){
     const spade=row.item.spade_a||row.item.encrypt_info&&row.item.encrypt_info.spade_a;
     const encrypted=row.item.encrypt_info&&row.item.encrypt_info.encrypt!=null?row.item.encrypt_info.encrypt:row.item.encrypt;
-    if(spade&&!["false","0",""].includes(String(encrypted))) {
+    const encryptionRequired=![false,0,"0","false"].includes(encrypted);
+    if(encryptionRequired||spade) {
       // The provider must carry the derived key to the native player; it must not silently
-      // label a URL-only response as playable when the key transport is not supported.
-      throw appError("App 片源需要 Spade 內容金鑰；原生播放器金鑰傳遞尚未接通","APP_CONTENT_KEY_UNAVAILABLE");
+      // label a key-bound stream as playable when the key transport is not supported.
+      throw appError(spade
+        ?"App 片源需要 Spade 內容金鑰；原生播放器金鑰傳遞尚未接通"
+        :"App 片源標示需要解密，但沒有提供可驗證金鑰","APP_CONTENT_KEY_UNAVAILABLE");
     }
     const candidates=[row.item.main_url,row.item.backup_url,row.item.backup_url_1,...(Array.isArray(row.item.backup_url_list)?row.item.backup_url_list:[])];
     for(let candidate of candidates){

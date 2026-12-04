@@ -29,6 +29,13 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - A Goja runtime test exercises the same signer and validates the accepted signature branch and required App headers.
 - Search transport and anonymous device registration are still separate integration steps; this signer milestone alone does not make the App source installable.
 
+## Progress: App play-model route and quality selection adapter ported
+
+- Added V5-signed anonymous play-model requests using the official preload and model endpoints; route policy overrides are applied only to the seven allow-listed strategy IDs.
+- Supports strict HTTPS CDN validation and returns only H.264/HEVC renditions with verified dimensions; auto prefers the best supported tier, while 720p/1080p requests do not silently downgrade.
+- Stops on upstream 403/429 and refuses Spade/encrypted streams until the native player has an explicit content-key hand-off; it does not pretend those URLs are directly playable.
+- Automated tests cover request signing hand-off, route invocation, CDN allow-list and rendition selection. A real App response and end-to-end native player test remain outstanding.
+
 ## Progress: App detail and episode list client ported
 
 - Added the official App V5-signed video-detail POST using the anonymous process-scoped device identity.

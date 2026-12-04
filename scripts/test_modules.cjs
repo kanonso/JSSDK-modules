@@ -807,3 +807,56 @@ function gorgonInput(query, body, timestamp) {
   assert.equal(result.chapters[1].pageUrl,"https://hongguoduanju.com/player/1234567890123456789/2234567890123456789");
   console.log("V5-signed App detail and large episode-ID parsing tests passed");
 }
+
+
+{
+  const vm=require("node:vm"),zlib=require("node:zlib");
+  const playbackSource=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/playback-client.js"),"utf8");
+  const calls=[];
+  const host={
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
+    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};},
+    fetch(request){
+      calls.push(request);
+      const model={
+        code:0,
+        data:{
+          "1004":{
+            "2234567890123456789":{
+              video_model:{
+                video_id:"test-video",
+                video_duration:120,
+                video_list:{
+                  "1080p-h264":{main_url:"https://v1.qznovelvod.com/public/1080.mp4",codec_type:"h264",vwidth:1920,vheight:1080,quality_desc:"1080p",encrypt:false},
+                  "720p-h264":{main_url:"https://v1.qznovelvod.com/public/720.mp4",codec_type:"h264",vwidth:1280,vheight:720,quality_desc:"720p",encrypt:false},
+                  "720p-hevc":{main_url:"https://v1.fqnovelvod.com/public/720-hevc.mp4",codec_type:"hevc",vwidth:1280,vheight:720,quality_desc:"720p",encrypt:false}
+                }
+              }
+            }
+          }
+        }
+      };
+      return {status:200,blocked:false,oversized:false,body:JSON.stringify(model)};
+    }
+  };
+  const module={exports:{}};
+  vm.runInNewContext("(function(module,exports,host){"+playbackSource+"\n})(module,module.exports,host);",{
+    module,host,Uint8Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise
+  });
+  const identity={device_id:"7000000000000000001",iid:"7000000000000000002",cdid:"00000000-0000-4000-8000-000000000003"};
+  const device={registerAnonymousDevice:()=>identity};
+  const signer={signPlaybackV5:args=>({url:args.base+"?signed=1",headers:{"x-khronos":"1","x-helios":"h","x-medusa":"m"}})};
+  const policies={applyRoutes:routes=>routes};
+  const client=module.exports.createAppPlaybackClient(host,signer,device,policies);
+  const automatic=client.resolve("2234567890123456789",{contentType:"1004",quality:"auto"});
+  assert.equal(calls.length,1);
+  assert.match(calls[0].url,/reading\/player|preload/);
+  assert.equal(automatic.url,"https://v1.qznovelvod.com/public/1080.mp4");
+  assert.equal(automatic.quality,1080);
+  const lower=client.resolve("2234567890123456789",{contentType:"1004",quality:"720p"});
+  assert.equal(lower.quality,720);
+  assert.equal(lower.url,"https://v1.qznovelvod.com/public/720.mp4");
+  assert.throws(()=>client.resolve("2234567890123456789",{quality:"4k"}),/清晰度/);
+  console.log("App V5 playback model route, CDN validation and quality selection tests passed");
+}
