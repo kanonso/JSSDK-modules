@@ -713,7 +713,7 @@ function gorgonInput(query, body, timestamp) {
     if(name==="./sm3") return sm3Module;
     throw new Error("unexpected playback V5 dependency: "+name);
   };
-  vm.runInNewContext("(function(module,exports,require,host){"+v5Source+"\nmodule.exports.__test={hashF13,CarrierV5,getIv,le32,helios};\n})(module,module.exports,require,host);",{
+  vm.runInNewContext("(function(module,exports,moduleLoad,host){"+v5Source+"\nmodule.exports.__test={hashF13,CarrierV5,getIv,le32,helios};\n})(module,module.exports,require,host);",{
     module:v5Module,require:localRequire,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,
     Date:FixedDate,Math,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Map,Set,Promise,
     URL,encodeURIComponent
