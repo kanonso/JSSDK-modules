@@ -676,3 +676,75 @@ function gorgonInput(query, body, timestamp) {
   assert.equal(requests.every(x=>x.headers && !("Cookie" in x.headers) && !("Authorization" in x.headers)),true);
   console.log("App category pagination and ranking client tests passed");
 }
+
+
+{
+  const vm=require("node:vm"), fs=require("node:fs"), path=require("node:path");
+  const zlib=require("node:zlib");
+  const upstreamV5Path=path.join(__dirname,"../upstream/jackotom-hongguo-drama/src/native/playback-v5.js");
+  const f13Dir=path.join(__dirname,"../upstream/jackotom-hongguo-drama/src/native/fixtures/playback-v5-vectors");
+  const f13Rows=JSON.parse(fs.readFileSync(path.join(f13Dir,"signing-v5-f13.json"),"utf8"));
+  const carrierRows=JSON.parse(fs.readFileSync(path.join(f13Dir,"signing-v5-carrier.json"),"utf8"));
+  const fixedNow=1800000000000;
+  class FixedDate extends Date { static now(){ return fixedNow; } }
+  const host={
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    utf8Decode:value=>Buffer.from(value).toString("utf8"),
+    hexEncode:value=>Buffer.from(value).toString("hex"),
+    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
+    base64Encode:value=>Buffer.from(value).toString("base64"),
+    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
+    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    randomBytes:size=>new Uint8Array(Buffer.alloc(size,0x80)),
+    gunzip:value=>new Uint8Array(zlib.gunzipSync(Buffer.from(value))),
+    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};}
+  };
+  const sm3Module=require("../modules/hongguo-app-dynamic/sm3.js");
+  const signerSource=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/search-signature.js"),"utf8");
+  const signerModule={exports:{}};
+  vm.runInNewContext("(function(module,exports,host){"+signerSource+"\n})(module,module.exports,host);",{
+    module:signerModule,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date:FixedDate,Math,
+    Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Map,Set,Promise,encodeURIComponent
+  });
+  const v5Source=fs.readFileSync(path.join(__dirname,"../modules/hongguo-app-dynamic/playback-v5.js"),"utf8");
+  const v5Module={exports:{}};
+  const localRequire=name=>{
+    if(name==="./search-signature") return signerModule.exports;
+    if(name==="./sm3") return sm3Module;
+    throw new Error("unexpected playback V5 dependency: "+name);
+  };
+  vm.runInNewContext("(function(module,exports,require,host){"+v5Source+"\nmodule.exports.__test={hashF13,CarrierV5,getIv,le32,helios};\n})(module,module.exports,require,host);",{
+    module:v5Module,require:localRequire,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,
+    Date:FixedDate,Math,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Map,Set,Promise,
+    URL,encodeURIComponent
+  });
+  const internals=v5Module.exports.__test;
+  assert.equal(f13Rows.length,32);
+  for(const [index,row] of f13Rows.entries()){
+    const actual=internals.hashF13(Buffer.from(row.query,"hex"),Buffer.from(row.body,"hex"),row.ts);
+    assert.equal(Buffer.from(actual.subarray(0,16)).toString("hex"),row.digest,"F13 vector "+index);
+    assert.equal(actual.length,20);
+  }
+  assert.equal(carrierRows.length,4);
+  for(const [index,row] of carrierRows.entries()){
+    const actual=new internals.CarrierV5(Buffer.from(row.key,"hex"),row.ts).encrypt(
+      Buffer.from(row.source,"hex"),Buffer.from(row.iv,"hex"));
+    assert.equal(Buffer.from(actual).toString("hex"),row.encrypted,"CarrierV5 vector "+index);
+  }
+  const body=zlib.gzipSync(Buffer.from('{"mixed_video_id_map":{"1004":["123"]},"dr_scene":"player"}'));
+  const values={aid:"8662",app_name:"novelread",device_id:"1234567890123456789",
+    iid:"2234567890123456789",cdid:"synthetic-device",version_name:"7.4.3.32",
+    channel:"vivo_8662_64",os_version:"12",device_type:"PGT-AN10",_rticket:"1",
+    text:"中文 !*'()~ +&=%",empty:""};
+  const signed=v5Module.exports.signPlaybackV5({
+    base:"https://example.test/model",values,body:new Uint8Array(body),now:fixedNow
+  });
+  const query=signed.url.split("?")[1];
+  assert.match(query,/text=%E4%B8%AD%E6%96%87%20%21\*%27\%28\%29~%20%2B%26%3D%25/);
+  assert.equal(signed.headers["x-khronos"],"1800000000");
+  assert.ok(signed.headers["x-helios"]);
+  assert.ok(signed.headers["x-medusa"]);
+  assert.ok(signed.headers["x-ss-stub"]);
+  assert.deepEqual(Object.keys(signed.headers).sort(),["x-helios","x-khronos","x-medusa","x-ss-stub"]);
+  console.log("Goja V5 playback signer passed 32 F13, 4 CarrierV5 and final request vectors");
+}

@@ -29,6 +29,13 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - A Goja runtime test exercises the same signer and validates the accepted signature branch and required App headers.
 - Search transport and anonymous device registration are still separate integration steps; this signer milestone alone does not make the App source installable.
 
+## Progress: V5 playback signer ported
+
+- Ported the upstream V5 hash branch selection, F13 digest, protocol-specific CarrierV5 transform, Helios, Medusa and final signed-request construction to Goja.
+- Node Buffer/crypto/zlib dependencies are replaced by the existing Uint8Array and JSSDK Host MD5/random/gunzip/URL APIs.
+- Automated tests run all 32 upstream F13 vectors and four CarrierV5 permutation vectors, plus a final signed request smoke vector.
+- This is the signing primitive only; App detail and play-model HTTP routes, URL/key normalization, media engine integration and physical device playback remain to be completed.
+
 ## Progress: App catalogue and rankings adapter ported
 
 - Added a synchronous Goja-compatible App catalogue adapter using the verified metadata request signer.

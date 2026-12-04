@@ -51,7 +51,7 @@ def main():
     result = subprocess.run(["node", "--check", str(policy_helper)], text=True, capture_output=True)
     if result.returncode:
         fail(f"{policy_helper}: source policy helper syntax check failed: {result.stderr.strip()}")
-    for helper_name in ("search-signature.js", "search.js", "source-pack.js", "device.js", "app-client.js", "catalog-client.js"):
+    for helper_name in ("search-signature.js", "search.js", "source-pack.js", "device.js", "app-client.js", "catalog-client.js", "playback-v5.js"):
         helper = ROOT / "modules" / "hongguo-app-dynamic" / helper_name
         result = subprocess.run(["node", "--check", str(helper)], text=True, capture_output=True)
         if result.returncode:
