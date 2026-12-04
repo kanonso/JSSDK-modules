@@ -23,3 +23,6 @@ jobs:
 
       - name: Validate repository metadata and index signature
         run: python3 scripts/validate_repository.py
+
+      - name: Validate module source and mocked Host contract
+        run: python3 scripts/validate_sources.py
