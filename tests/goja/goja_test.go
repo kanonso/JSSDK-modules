@@ -249,7 +249,7 @@ func TestHongguoSignedPolicyEnvelopeInGoja(t *testing.T) {
 	_ = module.Set("exports", exports)
 	if err := rt.Set("module", module); err != nil { t.Fatal(err) }
 	if err := rt.Set("host", host); err != nil { t.Fatal(err) }
-	wrapped := "(function(module,exports,host){" + string(moduleCode) + "\\n})(module,module.exports,host);"
+	wrapped := "(function(module,exports,host){" + string(moduleCode) + "\n})(module,module.exports,host);"
 	if _, err := rt.RunString(wrapped); err != nil {
 		t.Fatalf("execute source-pack helper in Goja: %v", err)
 	}
