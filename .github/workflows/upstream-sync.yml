@@ -1,0 +1,59 @@
+name: Daily Hongguo upstream sync
+
+on:
+  schedule:
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: hongguo-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Refresh pinned upstream snapshots
+        run: python3 scripts/sync_upstream.py
+
+      - name: Open a draft review PR when upstream changes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          if git diff --quiet -- upstream; then
+            echo "Upstream is unchanged."
+            exit 0
+          fi
+          SHORT_SHA="$(python3 -c 'import json; print(json.load(open("upstream/UPSTREAM.lock.json"))["commit"][:12])')"
+          BRANCH="upstream-sync/${SHORT_SHA}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add upstream
+          git commit -m "chore: sync Hongguo upstream ${SHORT_SHA}"
+          git push origin "$BRANCH"
+          if gh pr view "$BRANCH" --json number >/dev/null 2>&1; then
+            echo "A review PR already exists for ${BRANCH}."
+          else
+            gh pr create --draft --base main --head "$BRANCH" \
+              --title "chore: review Hongguo upstream ${SHORT_SHA}" \
+              --body "Daily upstream snapshot refresh from jackotom/hongguo-drama. This PR updates source snapshots and the pinned upstream commit only. It does NOT auto-port code into the Goja adapters or publish/install a signed module. Review GPL-3.0 provenance, diff the upstream API/signature behavior, port required changes, run contract/integration tests, and obtain the offline ECDSA signature before releasing."
+          fi
