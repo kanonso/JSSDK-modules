@@ -113,4 +113,22 @@ function html(router, extra) {
   assert.throws(()=>api.resolveMedia({chapter:{vip:true,pageUrl:"https://hongguoduanju.com/player/123456/900001"}}),
     /未被官網標示為可公開播放/);
 }
+
+
+{
+  const sid="1234567890123456789";
+  const article='<article><h2 id="rank-title-'+sid+'">排行榜測試劇</h2>'+
+    '<span>1</span><a href="/detail?series_id='+sid+'">詳情</a>'+
+    '<img src="https://img.example/rank.jpg">'+
+    '<p class="pc-categories-tags"><span>都市</span><span>愛情</span></p></article>';
+  const {api}=buildHost({pages:{"/rank/hot-drama": "<html><body>"+article+"</body></html>"}});
+  const result=api.rankingPage("hot-drama",1);
+  assert.equal(result.boardId,"hot-drama");
+  assert.equal(result.page,1);
+  assert.equal(result.items.length,1);
+  assert.equal(result.items[0].rank,1);
+  assert.equal(result.items[0].drama.sourceId,sid);
+  assert.deepEqual(Array.from(result.items[0].drama.tags),["都市","愛情"]);
+}
+
 console.log("official website source module tests passed");
