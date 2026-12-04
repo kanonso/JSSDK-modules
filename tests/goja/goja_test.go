@@ -1,8 +1,13 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/md5"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
+	"net/url"
 	"os"
 	"strconv"
 	"testing"
@@ -177,4 +182,143 @@ func TestAppSearchPayloadParserInGoja(t *testing.T) {
 	if got := cursor.Get("next_offset").ToInteger(); got != 20 {
 		t.Errorf("App search next offset = %d", got)
 	}
+}
+
+
+func sourcePackHost(rt *goja.Runtime) *goja.Object {
+	host := rt.NewObject()
+	state := map[string]string{}
+	_ = host.Set("base64Decode", func(call goja.FunctionCall) goja.Value {
+		decoded, err := base64.StdEncoding.DecodeString(call.Argument(0).String())
+		if err != nil { panic(rt.NewGoError(err)) }
+		return jsBytes(rt, decoded)
+	})
+	_ = host.Set("utf8Decode", func(call goja.FunctionCall) string {
+		return string(bytesFromJS(rt, call.Argument(0)))
+	})
+	_ = host.Set("verifyEd25519", func(call goja.FunctionCall) bool {
+		publicKey := bytesFromJS(rt, call.Argument(0))
+		message := bytesFromJS(rt, call.Argument(1))
+		signature := bytesFromJS(rt, call.Argument(2))
+		if len(publicKey) != ed25519.PublicKeySize || len(signature) != ed25519.SignatureSize { return false }
+		return ed25519.Verify(ed25519.PublicKey(publicKey), message, signature)
+	})
+	_ = host.Set("parseUrl", func(call goja.FunctionCall) (*goja.Object, error) {
+		parsed, err := url.Parse(call.Argument(0).String())
+		if err != nil { return nil, err }
+		value := rt.NewObject()
+		_ = value.Set("scheme", parsed.Scheme)
+		_ = value.Set("hostname", parsed.Hostname())
+		_ = value.Set("port", parsed.Port())
+		_ = value.Set("query", parsed.RawQuery)
+		_ = value.Set("fragment", parsed.Fragment)
+		_ = value.Set("userInfo", parsed.User != nil)
+		_ = value.Set("href", parsed.String())
+		return value, nil
+	})
+	_ = host.Set("loadState", func(call goja.FunctionCall) string {
+		return state[call.Argument(0).String()]
+	})
+	_ = host.Set("saveState", func(call goja.FunctionCall) {
+		state[call.Argument(0).String()] = call.Argument(1).String()
+	})
+	_ = host.Set("exclusive", func(call goja.FunctionCall) (goja.Value, error) {
+		callback, ok := goja.AssertFunction(call.Argument(0))
+		if !ok { return nil, rt.NewTypeError("exclusive expects a function") }
+		return callback(goja.Undefined())
+	})
+	_ = host.Set("fetch", func(call goja.FunctionCall) *goja.Object {
+		response := rt.NewObject()
+		_ = response.Set("status", 404)
+		_ = response.Set("body", "")
+		_ = response.Set("blocked", false)
+		_ = response.Set("oversized", false)
+		return response
+	})
+	return host
+}
+
+func TestHongguoSignedPolicyEnvelopeInGoja(t *testing.T) {
+	rt := goja.New()
+	host := sourcePackHost(rt)
+	moduleCode, err := os.ReadFile("../../modules/hongguo-app-dynamic/source-pack.js")
+	if err != nil { t.Fatal(err) }
+	module := rt.NewObject()
+	exports := rt.NewObject()
+	_ = module.Set("exports", exports)
+	if err := rt.Set("module", module); err != nil { t.Fatal(err) }
+	if err := rt.Set("host", host); err != nil { t.Fatal(err) }
+	wrapped := "(function(module,exports,host){" + string(moduleCode) + "\\n})(module,module.exports,host);"
+	if _, err := rt.RunString(wrapped); err != nil {
+		t.Fatalf("execute source-pack helper in Goja: %v", err)
+	}
+	api := module.Get("exports").ToObject(rt)
+	createService, ok := goja.AssertFunction(api.Get("createSourcePackService"))
+	if !ok { t.Fatal("createSourcePackService export is missing") }
+
+	envelopeRaw, err := os.ReadFile("../../upstream/jackotom-hongguo-drama/source-packs/hongguo-playback.pack.json")
+	if err != nil { t.Fatal(err) }
+	var envelope map[string]any
+	if err := json.Unmarshal(envelopeRaw, &envelope); err != nil { t.Fatal(err) }
+	options := rt.NewObject()
+	_ = options.Set("bundledEnvelope", envelope)
+	serviceValue, err := createService(goja.Undefined(), host, options)
+	if err != nil { t.Fatalf("construct policy service: %v", err) }
+	service := serviceValue.ToObject(rt)
+	statusFunction, ok := goja.AssertFunction(service.Get("status"))
+	if !ok { t.Fatal("policy status method is missing") }
+	statusValue, err := statusFunction(service)
+	if err != nil { t.Fatal(err) }
+	status := statusValue.ToObject(rt)
+	if got := status.Get("revision").ToInteger(); got != 1 {
+		t.Fatalf("verified upstream policy revision = %d, want 1", got)
+	}
+	if got := status.Get("source").String(); got != "embedded" {
+		t.Fatalf("policy source = %q, want embedded", got)
+	}
+
+	defaults, err := rt.RunString("[{id:'preload_current',order:100,enabled:true,auth:'none'},{id:'video_tab',order:101,enabled:true,auth:'none'},{id:'player_b',order:102,enabled:true,auth:'none'},{id:'player_a',order:103,enabled:true,auth:'none'},{id:'model_0',order:104,enabled:true,auth:'none'},{id:'model_1',order:105,enabled:true,auth:'none'},{id:'legacy',order:106,enabled:true,auth:'none'}]")
+	if err != nil { t.Fatal(err) }
+	applyRoutes, ok := goja.AssertFunction(service.Get("applyRoutes"))
+	if !ok { t.Fatal("policy applyRoutes method is missing") }
+	routesValue, err := applyRoutes(service, defaults)
+	if err != nil { t.Fatalf("apply verified policy routes: %v", err) }
+	routes := routesValue.ToObject(rt)
+	if routes.Get("length").ToInteger() != 7 {
+		t.Fatalf("policy route count = %d, want 7", routes.Get("length").ToInteger())
+	}
+	first := routes.Get("0").ToObject(rt)
+	if got := first.Get("id").String(); got != "preload_current" { t.Fatalf("first policy route = %q", got) }
+	if got := first.Get("order").ToInteger(); got != 10 { t.Fatalf("first policy route priority = %d, want 10", got) }
+	legacy := routes.Get("6").ToObject(rt)
+	if got := legacy.Get("auth").String(); got != "player" { t.Fatalf("legacy auth strategy = %q, want player", got) }
+
+	tampered := make(map[string]any, len(envelope))
+	for key, value := range envelope { tampered[key] = value }
+	payloadBytes, err := base64.StdEncoding.DecodeString(envelope["payload"].(string))
+	if err != nil { t.Fatal(err) }
+	payloadBytes[len(payloadBytes)-1] ^= 1
+	tampered["payload"] = base64.StdEncoding.EncodeToString(payloadBytes)
+	options2 := rt.NewObject()
+	_ = options2.Set("bundledEnvelope", tampered)
+	service2Value, err := createService(goja.Undefined(), host, options2)
+	if err != nil { t.Fatal(err) }
+	service2 := service2Value.ToObject(rt)
+	status2Function, ok := goja.AssertFunction(service2.Get("status"))
+	if !ok { t.Fatal("tampered policy status method is missing") }
+	status2Value, err := status2Function(service2)
+	if err != nil { t.Fatal(err) }
+	if got := status2Value.ToObject(rt).Get("revision").ToInteger(); got != 0 {
+		t.Fatalf("tampered policy became active at revision %d", got)
+	}
+}
+
+func TestPolicyVerifierRejectsWrongEd25519Inputs(t *testing.T) {
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	message := []byte("JSSDK policy")
+	signature := ed25519.Sign(privateKey, message)
+	if !ed25519.Verify(publicKey, message, signature) { t.Fatal("generated Ed25519 test signature did not verify") }
+	signature[0] ^= 1
+	if ed25519.Verify(publicKey, message, signature) { t.Fatal("modified Ed25519 signature unexpectedly verified") }
 }

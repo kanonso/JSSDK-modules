@@ -210,7 +210,7 @@ function html(router, extra) {
   assert.equal(parsed.items[0].sourceId,"123");
   assert.equal(parsed.items[0].title,"測試短劇");
   assert.equal(parsed.items[0].totalEpisode,88);
-  assert.deepEqual(parsed.cursor,{search_id:"sid-1",passback:"pb-1",next_offset:20});
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed.cursor)),{search_id:"sid-1",passback:"pb-1",next_offset:20});
   const album=api.parseAppSearchPayload({code:0,search_tabs:[{tab_type:11,data:[
     {search_high_light:{title:{text:"創作者合集"}},video_data:[{series_id:"7676321126145854488",content_type:1003,
       album_info:{album_id_str:"7676321126145854488",title:"創作者合集",episode_cnt:20}}]},
