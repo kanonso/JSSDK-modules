@@ -815,7 +815,22 @@ function gorgonInput(query, body, timestamp) {
   const calls=[];
   const host={
     utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    utf8Decode:value=>Buffer.from(value).toString("utf8"),
+    hexEncode:value=>Buffer.from(value).toString("hex"),
+    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
+    base64Encode:value=>Buffer.from(value).toString("base64"),
+    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
+    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    sha512:value=>new Uint8Array(crypto.createHash("sha512").update(Buffer.from(value)).digest()),
+    randomBytes:size=>new Uint8Array(Buffer.alloc(size,0x23)),
+    aesCbcDecrypt:(key,iv,data)=>{
+      const decipher=crypto.createDecipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));
+      decipher.setAutoPadding(false);
+      return new Uint8Array(Buffer.concat([decipher.update(Buffer.from(data)),decipher.final()]));
+    },
     gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
+    gunzip:value=>new Uint8Array(zlib.gunzipSync(Buffer.from(value))),
+    preserveIntegers:raw=>raw.replace(/("(?:series_id|vid)"\\s*:\\s*)(\\d{16,})(?=\\s*[,}])/g,'$1"$2"'),
     parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),hostname:u.hostname,port:u.port,userInfo:!!u.username,href:u.href};},
     fetch(request){
       calls.push(request);
