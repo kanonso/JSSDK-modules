@@ -525,7 +525,7 @@ func newAppSearchHost(rt *goja.Runtime, requests *int) *goja.Object {
 		} else if strings.Contains(address, "source-packs/hongguo-playback.pack.json") {
 			response["status"] = 404; response["body"] = ""
 		} else {
-			_ = response.Set("status",404); _ = response.Set("body","")
+			response["status"] = 404; response["body"] = ""
 		}
 		encoded, err := json.Marshal(response)
 		if err != nil { panic(rt.NewGoError(err)) }
