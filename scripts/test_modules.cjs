@@ -379,3 +379,83 @@ function signedPolicyEnvelope(privateKey, keyId, revision, auth, destination = "
 }
 
 console.log("official App dynamic strategy policy-pack tests passed");
+
+
+{
+  const upstreamPath = path.join(__dirname, "../upstream/jackotom-hongguo-drama/src/native/app-source.js");
+  const upstream = fs.readFileSync(upstreamPath, "utf8");
+  const start = upstream.indexOf("// 6.7 unified release.");
+  const split = upstream.indexOf("function parseSearchInteger(", start);
+  const signStart = upstream.indexOf("function signedSearchRequest(", split);
+  const signEnd = upstream.indexOf("// Catalogue cursors", signStart);
+  assert.ok(start >= 0 && split > start && signStart > split && signEnd > signStart);
+
+  const prefix = upstream.slice(start, split);
+  const parser = upstream.slice(split, signStart);
+  const signer = upstream.slice(signStart, signEnd);
+  const upstreamCode = prefix + parser + signer + "\nmodule.exports = { signedSearchRequest, branchOf };";
+  const fixedNow = 1800000000000;
+  class FixedDate extends Date { static now() { return fixedNow; } }
+  const fixedMath = Object.create(Math);
+  fixedMath.random = () => 0.123456789;
+  const deterministicCrypto = {
+    randomBytes(size) { return Buffer.alloc(size, 0x23); },
+    createHash: crypto.createHash.bind(crypto)
+  };
+  const upstreamModule = { exports:{} };
+  const upstreamRequire = name => {
+    if (name === "node:crypto") return deterministicCrypto;
+    if (name === "node:zlib") return { gzipSync: value => Buffer.from(value) };
+    if (name === "node:timers/promises") return { setTimeout: () => Promise.resolve() };
+    if (name === "./playback-device" || name === "./sdk-playback") return {};
+    if (name === "./source-policy") return { route: () => null };
+    if (name === "./playback-signature") return { signPlayer: () => ({}) };
+    if (name === "./playback-v5") return { signPlaybackV5: () => ({}) };
+    if (name === "./request-signal") return {
+      abortError: () => new Error("aborted"), throwIfAborted: () => {},
+      boundedSignal: () => ({ signal:null, dispose(){} }), networkFailure: () => null
+    };
+    if (name === "./sm3") return require("../upstream/jackotom-hongguo-drama/src/native/sm3.js");
+    if (name === "./download-quality") return { normalizeDownloadQuality: value => value, meetsDownloadQuality: () => true };
+    throw new Error("unexpected upstream require: " + name);
+  };
+  vm.runInNewContext("(function(require,module,exports){" + upstreamCode +
+    "\n})(require,module,module.exports);", {
+      require: upstreamRequire, module: upstreamModule, Buffer, BigInt, Date:FixedDate, Math:fixedMath,
+      Uint8Array, Uint32Array, ArrayBuffer, DataView, Promise, Map, Set, Object, Array, String, Number,
+      RegExp, Error, TypeError, RangeError, JSON
+    });
+
+  const signatureCode = fs.readFileSync(path.join(__dirname, "../modules/hongguo-app-dynamic/search-signature.js"), "utf8");
+  const portHost = {
+    utf8Encode: value => new Uint8Array(Buffer.from(value, "utf8")),
+    utf8Decode: value => Buffer.from(value).toString("utf8"),
+    hexEncode: value => Buffer.from(value).toString("hex"),
+    hexDecode: value => new Uint8Array(Buffer.from(value, "hex")),
+    base64Encode: value => Buffer.from(value).toString("base64"),
+    base64Decode: value => new Uint8Array(Buffer.from(value, "base64")),
+    md5: value => new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    randomBytes: size => new Uint8Array(Buffer.alloc(size, 0x23))
+  };
+  const portModule = { exports:{} };
+  vm.runInNewContext("(function(module,exports,host){" + signatureCode +
+    "\n})(module,module.exports,host);", {
+      module:portModule, host:portHost, BigInt, Uint8Array, Uint32Array, ArrayBuffer, DataView,
+      Date:FixedDate, Math:fixedMath, Promise, Map, Set, Object, Array, String, Number,
+      RegExp, Error, TypeError, RangeError, JSON
+    });
+  const identity = {
+    device_id:"7000000000000000001",
+    iid:"7000000000000000002",
+    cdid:"00000000-0000-4000-8000-000000000003"
+  };
+  const args = { keyword:"測試短劇 !*'()", page:1, cursor:null, identity };
+  const expected = upstreamModule.exports.signedSearchRequest(args);
+  const actual = portModule.exports.signedSearchRequest(args);
+  assert.deepEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)));
+  assert.equal(portModule.exports.branchOf(actual.url, null, Math.floor(fixedNow / 1000)), 0);
+  assert.ok(actual.headers["x-gorgon"]);
+  assert.ok(actual.headers["x-helios"]);
+  assert.ok(actual.headers["x-medusa"]);
+  console.log("Goja-compatible App search signer matches upstream URL and signature headers");
+}

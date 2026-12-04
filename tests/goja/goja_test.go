@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"errors"
 	"crypto/md5"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/dop251/goja"
@@ -333,4 +335,77 @@ func TestPolicyVerifierRejectsWrongEd25519Inputs(t *testing.T) {
 	if !ed25519.Verify(publicKey, message, signature) { t.Fatal("generated Ed25519 test signature did not verify") }
 	signature[0] ^= 1
 	if ed25519.Verify(publicKey, message, signature) { t.Fatal("modified Ed25519 signature unexpectedly verified") }
+}
+
+
+func newSearchSignerHost(rt *goja.Runtime) *goja.Object {
+	host := rt.NewObject()
+	_ = host.Set("utf8Encode", func(value string) goja.Value { return jsBytes(rt, []byte(value)) })
+	_ = host.Set("utf8Decode", func(value goja.Value) string { return string(bytesFromJS(rt, value)) })
+	_ = host.Set("hexEncode", func(value goja.Value) string { return hex.EncodeToString(bytesFromJS(rt, value)) })
+	_ = host.Set("hexDecode", func(value string) (goja.Value, error) {
+		decoded, err := hex.DecodeString(value)
+		if err != nil { return nil, err }
+		return jsBytes(rt, decoded), nil
+	})
+	_ = host.Set("base64Encode", func(value goja.Value) string {
+		return base64.StdEncoding.EncodeToString(bytesFromJS(rt, value))
+	})
+	_ = host.Set("base64Decode", func(value string) (goja.Value, error) {
+		decoded, err := base64.StdEncoding.DecodeString(value)
+		if err != nil { return nil, err }
+		return jsBytes(rt, decoded), nil
+	})
+	_ = host.Set("md5", func(value goja.Value) goja.Value {
+		sum := md5.Sum(bytesFromJS(rt, value))
+		return jsBytes(rt, sum[:])
+	})
+	_ = host.Set("randomBytes", func(size int) (goja.Value, error) {
+		if size < 0 || size > 1024 { return nil, errors.New("random byte size out of range") }
+		return jsBytes(rt, bytes.Repeat([]byte{0x23}, size)), nil
+	})
+	return host
+}
+
+func TestAppSearchSignerInGoja(t *testing.T) {
+	rt := goja.New()
+	host := newSearchSignerHost(rt)
+	if _, err := rt.RunString("Date.now = function(){ return 1800000000000; }; Math.random = function(){ return 0.123456789; };"); err != nil {
+		t.Fatal(err)
+	}
+	code, err := os.ReadFile("../../modules/hongguo-app-dynamic/search-signature.js")
+	if err != nil { t.Fatal(err) }
+	module := rt.NewObject()
+	exports := rt.NewObject()
+	_ = module.Set("exports", exports)
+	_ = rt.Set("module", module)
+	_ = rt.Set("host", host)
+	wrapped := "(function(module,exports,host){" + string(code) + "\n})(module,module.exports,host);"
+	if _, err := rt.RunString(wrapped); err != nil { t.Fatalf("execute App search signer in Goja: %v", err) }
+	api := module.Get("exports").ToObject(rt)
+	sign, ok := goja.AssertFunction(api.Get("signedSearchRequest"))
+	if !ok { t.Fatal("signedSearchRequest export is missing") }
+	identity := map[string]any{
+		"device_id":"7000000000000000001",
+		"iid":"7000000000000000002",
+		"cdid":"00000000-0000-4000-8000-000000000003",
+	}
+	args := map[string]any{"keyword":"測試短劇 !*'()", "page":1, "cursor":nil, "identity":identity}
+	result, err := sign(goja.Undefined(), rt.ToValue(args))
+	if err != nil { t.Fatalf("sign App search request: %v", err) }
+	value := result.ToObject(rt)
+	url := value.Get("url").String()
+	headers := value.Get("headers").ToObject(rt)
+	if !strings.HasPrefix(url, "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v?") {
+		t.Fatalf("unexpected signed App search URL: %s", url)
+	}
+	branch, ok := goja.AssertFunction(api.Get("branchOf"))
+	if !ok { t.Fatal("branchOf export is missing") }
+	branchValue, err := branch(goja.Undefined(), rt.ToValue(url), goja.Null(), rt.ToValue(1800000000))
+	if err != nil { t.Fatalf("check App signing branch: %v", err) }
+	if branchValue.ToInteger() != 0 { t.Fatalf("App search signature branch = %d, want 0", branchValue.ToInteger()) }
+	for _, name := range []string{"x-gorgon","x-helios","x-medusa","x-ladon","x-argus"} {
+		if headers.Get(name).String() == "" { t.Errorf("App search header %s is empty", name) }
+	}
+	if headers.Get("User-Agent").String() == "" { t.Error("App search User-Agent is missing") }
 }

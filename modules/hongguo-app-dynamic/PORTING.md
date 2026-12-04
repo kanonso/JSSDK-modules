@@ -21,6 +21,14 @@ The upstream App implementation is part of `jackotom/hongguo-drama` and is cover
 - Fixed GB/T 32905 and byte/protobuf/query-encoding vectors plus App search fixtures are covered by both Node contract tests and Goja runtime tests.
 - This is only a primitive milestone; no App request signer or App endpoint is yet implemented, and the App source is not installable.
 
+## Progress: App search request signer ported
+
+- Added a Goja-compatible port of the upstream App search request signer, including the branch-0 request selection, x-Gorgon, Helios, Medusa, SM3 and custom byte/AES transformations.
+- Replaced Node Buffer/crypto access with Uint8Array-backed byte helpers and JSSDK Host MD5/random/base64/UTF-8 functions.
+- The Node contract test compares the entire generated URL and signature header map against the pinned upstream implementation under deterministic time/random inputs.
+- A Goja runtime test exercises the same signer and validates the accepted signature branch and required App headers.
+- Search transport and anonymous device registration are still separate integration steps; this signer milestone alone does not make the App source installable.
+
 ## Progress: signed dynamic-policy client ported
 
 - Added `source-pack.js`, a Goja-compatible data-only client for the upstream Ed25519-signed `hongguo-playback` policy envelope.

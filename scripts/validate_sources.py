@@ -51,6 +51,14 @@ def main():
     result = subprocess.run(["node", "--check", str(policy_helper)], text=True, capture_output=True)
     if result.returncode:
         fail(f"{policy_helper}: source policy helper syntax check failed: {result.stderr.strip()}")
+    signer = ROOT / "modules" / "hongguo-app-dynamic" / "search-signature.js"
+    result = subprocess.run(["node", "--check", str(signer)], text=True, capture_output=True)
+    if result.returncode:
+        fail(f"{signer}: App search signer syntax check failed: {result.stderr.strip()}")
+    signer_source = signer.read_text(encoding="utf-8")
+    for banned in ("require(", "Buffer.", "process."):
+        if banned in signer_source:
+            fail(f"App search signer must not depend on Node API {banned}")
     test = ROOT / "scripts" / "test_modules.cjs"
     result = subprocess.run(["node", str(test)], text=True, capture_output=True)
     if result.returncode:
