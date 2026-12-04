@@ -8,11 +8,15 @@ let registrationRetryAfter = 0;
 const PROCESS_IDENTITY_KEY = "hongguo-anonymous-device-v1";
 
 function readProcessIdentity() {
-  if (cachedIdentity) return cachedIdentity;
-  if (typeof host.loadProcessState !== "function") return null;
+  // When the native volatile-state bridge exists, it is authoritative across VMs.
+  // A cleared value invalidates any stale per-VM JavaScript cache.
+  if (typeof host.loadProcessState !== "function") return cachedIdentity;
   try {
     const raw = host.loadProcessState(PROCESS_IDENTITY_KEY);
-    if (!raw) return null;
+    if (!raw) {
+      cachedIdentity = null;
+      return null;
+    }
     const value = JSON.parse(raw);
     if (value && typeof value.device_id === "string" && /^[0-9]{1,30}$/.test(value.device_id) &&
         typeof value.iid === "string" && /^[0-9]{1,30}$/.test(value.iid) &&
@@ -21,6 +25,7 @@ function readProcessIdentity() {
       return cachedIdentity;
     }
   } catch (_) {}
+  cachedIdentity = null;
   return null;
 }
 function writeProcessIdentity(value) {
