@@ -121,7 +121,7 @@ func TestAppBytePrimitivesInGoja(t *testing.T) {
 	if err := rt.ExportTo(value, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result["proto"] != "08d201120e746573745f6465766963655f69641803010203" {
+	if result["proto"] != "08d201120e746573745f6465766963655f69641a03010203" {
 		t.Errorf("protobuf encoding = %v", result["proto"])
 	}
 	if result["bigEndian"] != int64(0x89abcdef) && result["bigEndian"] != float64(0x89abcdef) {
