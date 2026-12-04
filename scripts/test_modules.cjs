@@ -401,8 +401,11 @@ function gorgonInput(query, body, timestamp) {
     Buffer.alloc(4),sdk,Buffer.from([timestamp>>>24,(timestamp>>>16)&255,(timestamp>>>8)&255,timestamp&255])]);
 }
 `;
-  const upstreamCode = prefix + parser + signer + extraGorgon +
-    "\nmodule.exports = { signedSearchRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };";
+  const metadataStart = upstream.indexOf("const metadataDevice =");
+  const metadataEnd = upstream.indexOf("function signedAccountRequest(", metadataStart);
+  const metadataCode = upstream.slice(metadataStart, metadataEnd);
+  const upstreamCode = prefix + parser + signer + metadataCode + extraGorgon +
+    "\nmodule.exports = { signedSearchRequest, signedMetadataRequest, branchOf, sm3, xGorgon, helios, rc4Gorgon, gorgonInput, reverseBits };";
   const fixedNow = 1800000000000;
   class FixedDate extends Date { static now() { return fixedNow; } }
   const fixedMath = Object.create(Math);
@@ -489,6 +492,18 @@ function gorgonInput(query, body, timestamp) {
   assert.ok(actual.headers["x-gorgon"]);
   assert.ok(actual.headers["x-helios"]);
   assert.ok(actual.headers["x-medusa"]);
+  const metadataArgs = {
+    apiPath:"/reading/distribution/category/landpage/v/",
+    values:{filter_ids:"",limit:"15",offset:"0",client_req_type:"3"},
+    payload:{filter_ids:"",req_scene:"default",offset:0,need_selector_panel:true,limit:15,
+      select_items:{genre:["short_play"],sort:["hot_score"],category_dim_theme:[]},
+      session_id:"",req_type:"default",client_req_type:3}
+  };
+  const expectedMetadata = upstreamModule.exports.signedMetadataRequest(metadataArgs.apiPath,metadataArgs.values,metadataArgs.payload);
+  const actualMetadata = portModule.exports.signedMetadataRequest(metadataArgs.apiPath,metadataArgs.values,metadataArgs.payload);
+  assert.equal(actualMetadata.url,expectedMetadata.url,"App metadata URL must match upstream");
+  assert.deepEqual(JSON.parse(JSON.stringify(actualMetadata.headers)),JSON.parse(JSON.stringify(expectedMetadata.headers)),"App metadata signature headers must match upstream");
+  assert.equal(Buffer.from(actualMetadata.body).toString("hex"),Buffer.from(expectedMetadata.body).toString("hex"),"App metadata JSON body bytes must match upstream");
   console.log("Goja-compatible App search signer matches upstream URL and signature headers");
 }
 
