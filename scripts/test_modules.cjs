@@ -987,3 +987,145 @@ function gorgonInput(query, body, timestamp) {
   assert.equal(websiteFallbackCalls,0);
   console.log("Unified Goja App entrypoint passed App-only search/catalog/detail/episode/playback/device-reset flow");
 }
+
+{
+  const source=fs.readFileSync(path.join(__dirname,"../modules/hongguo-js/main.js"),"utf8");
+  const stored={},processState={},calls=[],textCalls=[];
+  const seriesId="1234567890123456789",episodeId="2234567890123456789";
+  let randomCounter=0;
+  const categoryRouter={loaderData:{categoryRoute:{categoryRoute:{contentType:"real-drama"},
+    isSuccess:true,recommendList:[{
+      series_id:seriesId,series_name:"紅果 JS 分類測試",series_cover:"https://img.example/js-category.jpg",
+      episode_cnt:2,tags:["都市"],episode_right_text:"更新至 2 集"
+    }],pagination:{pageNum:1,totalPages:1}}}};
+  const detailRouter={loaderData:{"player_(series_id)/page":{
+    isSuccess:true,seriesDetail:{
+      series_id:seriesId,series_name:"紅果 JS 詳情測試",series_cover:"https://img.example/js-detail.jpg",
+      series_intro:"公開詳情",episode_cnt:2,accessible_episode_cnt:2,vid_list:[episodeId,"3234567890123456789"]
+    }
+  }}};
+  const playRouter={loaderData:{"player_(series_id)/(vid)/page":{
+    isSuccess:true,series_id:seriesId,vid:episodeId,seriesDetail:{series_id:seriesId},
+    publicVideoSeo:{available:true,itemId:episodeId,seriesId},protectedPlayback:false
+  }}};
+  const jsonLd={"@type":"VideoObject",url:"https://hongguoduanju.com/player/"+seriesId+"/"+episodeId,
+    "@id":"https://hongguoduanju.com/player/"+seriesId+"/"+episodeId,
+    contentUrl:"https://cdn.fqnovelvod.com/video/public/"+episodeId+"/360p.mp4"};
+  const pages={
+    ["/category/real-drama"]:html(categoryRouter),
+    ["/player/"+seriesId]:html(detailRouter),
+    ["/player/"+seriesId+"/"+episodeId]:html(playRouter,'<script type="application/ld+json">'+JSON.stringify(jsonLd)+'</script>')
+  };
+  const host={
+    source:"hongguo-js",
+    dramaId:id=>"hongguo-js:"+id,
+    chapterId:(sid,vid)=>"hongguo-js:"+sid+":"+vid,
+    utf8Encode:value=>new Uint8Array(Buffer.from(value,"utf8")),
+    utf8Decode:value=>Buffer.from(value).toString("utf8"),
+    hexEncode:value=>Buffer.from(value).toString("hex"),
+    hexDecode:value=>new Uint8Array(Buffer.from(value,"hex")),
+    base64Encode:value=>Buffer.from(value).toString("base64"),
+    base64Decode:value=>new Uint8Array(Buffer.from(value,"base64")),
+    md5:value=>new Uint8Array(crypto.createHash("md5").update(Buffer.from(value)).digest()),
+    sha512:value=>new Uint8Array(crypto.createHash("sha512").update(Buffer.from(value)).digest()),
+    randomBytes:size=>new Uint8Array(Buffer.alloc(size,++randomCounter)),
+    gzip:value=>new Uint8Array(zlib.gzipSync(Buffer.from(value))),
+    gunzip:value=>new Uint8Array(zlib.gunzipSync(Buffer.from(value))),
+    aesCbcEncrypt:(key,iv,data)=>{
+      const cipher=crypto.createCipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));cipher.setAutoPadding(false);
+      return new Uint8Array(Buffer.concat([cipher.update(Buffer.from(data)),cipher.final()]));
+    },
+    aesCbcDecrypt:(key,iv,data)=>{
+      const decipher=crypto.createDecipheriv("aes-128-cbc",Buffer.from(key),Buffer.from(iv));decipher.setAutoPadding(false);
+      return new Uint8Array(Buffer.concat([decipher.update(Buffer.from(data)),decipher.final()]));
+    },
+    preserveIntegers:raw=>raw.replace(/("(?:series_id|vid|device_id|install_id)"\s*:\s*)(\d{16,})(?=\s*[,}])/g,'$1"$2"'),
+    parseUrl(raw){const u=new URL(raw);return {scheme:u.protocol.slice(0,-1),host:u.host,hostname:u.hostname,port:u.port,path:u.pathname,query:u.search.replace(/^\?/,""),fragment:u.hash.replace(/^#/,""),userInfo:!!u.username,href:u.href};},
+    loadState:key=>stored[key]||"",
+    saveState:(key,value)=>{stored[key]=value;},
+    loadProcessState:key=>processState[key]||"",
+    saveProcessState:(key,value)=>{if(value==="") delete processState[key]; else processState[key]=value;},
+    verifyEd25519:()=>false,
+    exclusive:callback=>callback(),
+    fetchText(request){
+      textCalls.push(request);
+      const pathname=new URL(request.url).pathname;
+      if(!(pathname in pages)) throw new Error("unexpected public website path: "+pathname);
+      return {body:pages[pathname],url:request.url};
+    },
+    fetch(request){
+      calls.push(request);
+      for(const key of Object.keys(request.headers||{})){
+        if(["cookie","authorization"].includes(key.toLowerCase())) throw new Error("account credential unexpectedly included");
+      }
+      const address=String(request.url||"");
+      let payload;
+      if(address.includes("log5-applog-lf.fqnovel.com")){
+        payload={code:0,device_id_str:"7000000000000000001",install_id_str:"7000000000000000002"};
+      }else if(address.includes("/reading/bookapi/search/tab/v")){
+        payload={code:0,search_tabs:[{tab_type:11,has_more:false,search_id:"s1",passback:"",next_offset:0,data:[{
+          search_high_light:{title:{text:"紅果 JS 搜尋測試"}},
+          video_data:[{series_id:seriesId,content_type:1004,title:"紅果 JS 搜尋測試",cover:"https://img.example/js-search.jpg",episode_cnt:2,series_intro:"測試"}]
+        }]}]};
+      }else{
+        throw new Error("unexpected App API path: "+address);
+      }
+      return {status:200,blocked:false,oversized:false,body:JSON.stringify(payload)};
+    }
+  };
+  const module={exports:{}};
+  vm.runInNewContext("(function(module,exports,host){"+source+"\n})(module,module.exports,host);",{
+    module,host,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise,encodeURIComponent
+  });
+  const api=module.exports;
+  assert.equal(api.validCategory("real-drama"),true);
+  const found=api.search(1,"紅果 JS 搜尋測試");
+  assert.equal(found.items[0].source,"hongguo-js");
+  assert.equal(found.items[0].id,"hongguo-js:"+seriesId);
+  assert.equal(found.items[0].sourceId,seriesId);
+  assert.ok(api.suggestions("紅果").includes("紅果 JS 搜尋測試"));
+  assert.ok(calls.some(request=>String(request.url).includes("/reading/bookapi/search/tab/v")));
+  assert.equal(textCalls.length,0,"search must not silently switch to website search");
+
+  const category=api.catalogPage(1,"real-drama");
+  assert.equal(category.items[0].source,"hongguo-js");
+  const detail=api.detail(seriesId);
+  assert.equal(detail.drama.source,"hongguo-js");
+  assert.equal(detail.chapters.length,2);
+  const media=api.resolveMedia({chapter:detail.chapters[0]});
+  assert.equal(media.url,jsonLd.contentUrl);
+  assert.equal(textCalls.length,3);
+
+  const beforeReset=calls.filter(request=>String(request.url).includes("device_register")).length;
+  assert.equal(api.devices(false),false);
+  assert.equal(api.devices(true),true);
+  const afterReset=calls.filter(request=>String(request.url).includes("device_register")).length;
+  assert.equal(afterReset,beforeReset+1);
+
+  let websiteFallbackCalls=0, appSearchCalls=0;
+  const failedProcessState={};
+  const failedHost=Object.assign({},host,{
+    loadProcessState:key=>failedProcessState[key]||"",
+    saveProcessState:(key,value)=>{if(value==="") delete failedProcessState[key]; else failedProcessState[key]=value;},
+    fetchText:()=>{websiteFallbackCalls++;throw new Error("WEBSITE_SEARCH_FALLBACK_FORBIDDEN");},
+    fetch(request){
+      const address=String(request.url||"");
+      if(address.includes("log5-applog-lf.fqnovel.com")){
+        return {status:200,blocked:false,oversized:false,body:JSON.stringify({code:0,device_id_str:"7000000000000000003",install_id_str:"7000000000000000004"})};
+      }
+      if(address.includes("/reading/bookapi/search/tab/v")){
+        appSearchCalls++;
+        throw new Error("APP_SEARCH_SOURCE_FAILED");
+      }
+      throw new Error("unexpected request: "+address);
+    }
+  });
+  const failedModule={exports:{}};
+  vm.runInNewContext("(function(module,exports,host){"+source+"\n})(module,module.exports,host);",{
+    module:failedModule,host:failedHost,Uint8Array,Uint32Array,ArrayBuffer,DataView,BigInt,Date,Math,URL,Map,Set,Object,Array,String,Number,RegExp,Error,TypeError,RangeError,JSON,Promise,encodeURIComponent
+  });
+  assert.throws(()=>failedModule.exports.search(1,"不切換來源"),/APP_SEARCH_SOURCE_FAILED/);
+  assert.equal(appSearchCalls,1);
+  assert.equal(websiteFallbackCalls,0);
+  console.log("Hongguo JS independent-provider search, public detail/playback and no-search-fallback tests passed");
+}
